@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovelReader — Trình Đọc Truyện</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #0f1218;
+      --surface: #161b24;
+      --surface-hover: #1e2532;
+      --border: #263042;
+      --text: #d8dee9;
+      --text-muted: #8b96ab;
+      --accent: #6366f1;
+      --sys-bg: rgba(99, 102, 241, 0.1);
+      --sys-border: rgba(129, 140, 248, 0.35);
+      --sys-text: #c7d2fe;
+    }
+    body[data-theme="sepia"] {
+      --bg: #f4ecd8;
+      --surface: #ebe0c6;
+      --surface-hover: #e1d4b4;
+      --border: #d5c5a1;
+      --text: #3b2f23;
+      --text-muted: #756350;
+      --accent: #9a5b25;
+      --sys-bg: rgba(154, 91, 37, 0.08);
+      --sys-border: rgba(154, 91, 37, 0.3);
+      --sys-text: #6d3b12;
+    }
+    body[data-theme="mint"] {
+      --bg: #cce8cf;
+      --surface: #bfe0c3;
+      --surface-hover: #b0d6b5;
+      --border: #9ec8a4;
+      --text: #1c3121;
+      --text-muted: #4b6951;
+      --accent: #1d7a46;
+      --sys-bg: rgba(29, 122, 70, 0.09);
+      --sys-border: rgba(29, 122, 70, 0.32);
+      --sys-text: #135931;
+    }
+    body[data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-hover: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --accent: #4f46e5;
+      --sys-bg: rgba(79, 70, 229, 0.07);
+      --sys-border: rgba(79, 70, 229, 0.25);
+      --sys-text: #3730a3;
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+      -webkit-font-smoothing: antialiased;
+    }
+    .theme-surface { background-color: var(--surface); border-color: var(--border); }
+    .theme-btn { background-color: var(--surface); border: 1px solid var(--border); color: var(--text); }
+    .theme-btn:hover { background-color: var(--surface-hover); }
+    .theme-muted { color: var(--text-muted); }
+
+    .prose-container p {
+      margin-bottom: var(--para-gap, 1.15em);
+      text-indent: var(--para-indent, 0em);
+      text-align: justify;
+    }
+    .prose-container p.sys-line {
+      text-indent: 0;
+      text-align: left;
+      background: var(--sys-bg);
+      border-left: 3px solid var(--sys-border);
+      color: var(--sys-text);
+      padding: 0.45em 0.85em;
+      border-radius: 6px;
+      font-size: 0.94em;
+    }
+    .prose-container hr.scene-sep {
+      border: none;
+      text-align: center;
+      margin: 1.8em 0;
+      color: var(--text-muted);
+    }
+    .prose-container hr.scene-sep::after {
+      content: "• • •";
+      letter-spacing: 0.6em;
+    }
+
+    body.focus-mode #reader-topbar {
+      transform: translateY(-100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.focus-mode #focus-exit-btn {
+      display: inline-flex;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body data-theme="dark">
+
+  <!-- Reading Progress Bar -->
+  <div id="read-progress-bar" class="fixed top-0 left-0 h-[3px] z-50 transition-all duration-150" style="width:0%; background: var(--accent);"></div>
+
+  <!-- Exit Focus Mode Floating Button -->
+  <button id="focus-exit-btn" class="hidden fixed top-3 right-3 z-50 px-3 py-1.5 rounded-full theme-btn text-xs font-medium shadow-lg opacity-75 hover:opacity-100 transition">
+    ✕ Thoát chế độ tập trung (F)
+  </button>
+
+  <!-- ==================== LIBRARY VIEW ==================== -->
+  <div id="view-library" class="min-h-screen flex flex-col">
+    <header class="theme-surface border-b px-5 py-3.5 flex items-center justify-between gap-3 sticky top-0 z-30">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-white text-sm" style="background: var(--accent);">
+          📖
+        </div>
+        <div>
+          <h1 class="text-base font-bold leading-tight">NovelReader</h1>
+          <div class="text-[11px] theme-muted">Đọc trực tiếp từ thư viện NovelForge</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="cloud-status-pill" class="hidden text-[11px] px-2.5 py-1 rounded-full border theme-muted" style="border-color: var(--border);"></span>
+        <button id="btn-open-cloud" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition hover:opacity-90" style="background: var(--accent);" title="Đồng bộ truyện qua GitHub Gist để đọc mọi nơi trên Netlify không tốn lượt deploy">
+          ☁️ Đồng bộ Cloud
+        </button>
+        <button id="btn-export-static" class="theme-btn px-3 py-1.5 rounded-lg text-xs font-medium transition" title="Xuất thành 1 file index.html tĩnh để kéo thả lên Netlify đọc trên điện thoại">
+          📦 Xuất index.html
+        </button>
+        <button id="btn-lib-theme" class="theme-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">🎨 Đổi nền</button>
+        <button id="btn-lib-refresh" class="theme-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">↻ Làm mới</button>
+      </div>
+    </header>
+
+    <main class="max-w-4xl w-full mx-auto px-4 py-8 flex-1">
+      <div id="library-grid" class="grid grid-cols-1 gap-4"></div>
+    </main>
+  </div>
+
+  <!-- ==================== READER VIEW ==================== -->
+  <div id="view-reader" class="hidden min-h-screen flex flex-col">
+    <!-- Top Navigation Bar -->
+    <header id="reader-topbar" class="theme-surface border-b px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 sticky top-0 z-30 transition-all duration-200">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btn-back-library" class="theme-btn px-2.5 py-1.5 rounded-lg text-xs font-medium shrink-0" title="Quay về Thư viện">
+          ← Thư viện
+        </button>
+        <div class="min-w-0 hidden sm:block">
+          <div id="reader-novel-title" class="text-xs font-bold truncate max-w-[220px]"></div>
+        </div>
+        <select id="reader-chap-select" class="theme-btn rounded-lg px-2.5 py-1.5 text-xs font-medium max-w-[200px] sm:max-w-[260px] truncate cursor-pointer"></select>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-open-toc" class="theme-btn px-2.5 py-1.5 rounded-lg text-xs font-medium" title="Mục lục (Phím M)">
+          📑 <span class="hidden md:inline">Mục lục</span>
+        </button>
+        <button id="btn-open-wiki" class="theme-btn px-2.5 py-1.5 rounded-lg text-xs font-medium" title="Tra cứu nhanh Wiki">
+          🧠 <span class="hidden md:inline">Wiki</span>
+        </button>
+        <button id="btn-toggle-settings" class="theme-btn px-2.5 py-1.5 rounded-lg text-xs font-medium" title="Tùy chỉnh chữ & màu nền">
+          Aa <span class="hidden md:inline">Hiển thị</span>
+        </button>
+        <button id="btn-focus-mode" class="theme-btn px-2.5 py-1.5 rounded-lg text-xs font-medium hidden sm:inline-flex" title="Chế độ tập trung (Phím F)">
+          ⛶
+        </button>
+        <button id="btn-refresh-chap" class="theme-btn px-2.5 py-1.5 rounded-lg text-xs font-medium" title="Tải lại chương mới nhất từ đĩa">
+          ↻
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Reading Canvas -->
+    <main id="reader-canvas" class="flex-1 w-full mx-auto px-4 sm:px-6 py-8 sm:py-10" style="max-width: 820px;">
+      <!-- Chapter Header -->
+      <div class="mb-7 pb-5 border-b" style="border-color: var(--border);">
+        <div id="chap-meta-top" class="text-xs theme-muted mb-2 flex flex-wrap items-center gap-2"></div>
+        <h2 id="chap-heading" class="text-2xl sm:text-3xl font-bold leading-snug"></h2>
+      </div>
+
+      <!-- Top Chapter Nav -->
+      <div class="flex items-center justify-between gap-2 mb-8">
+        <button class="btn-prev-chap theme-btn px-3.5 py-2 rounded-xl text-xs font-medium disabled:opacity-35 disabled:cursor-not-allowed">← Chương trước</button>
+        <button class="btn-toc-inline theme-btn px-3 py-2 rounded-xl text-xs font-medium">📑 Mục lục</button>
+        <button class="btn-next-chap theme-btn px-3.5 py-2 rounded-xl text-xs font-medium disabled:opacity-35 disabled:cursor-not-allowed">Chương sau →</button>
+      </div>
+
+      <!-- Prose Content -->
+      <article id="chap-prose" class="prose-container select-text" style="font-family: 'Merriweather', Georgia, serif; font-size: 19px; line-height: 1.85;"></article>
+
+      <!-- Bottom Chapter Nav -->
+      <div class="mt-12 pt-6 border-t flex items-center justify-between gap-2" style="border-color: var(--border);">
+        <button class="btn-prev-chap theme-btn px-4 py-2.5 rounded-xl text-sm font-medium disabled:opacity-35 disabled:cursor-not-allowed">← Chương trước</button>
+        <button class="btn-toc-inline theme-btn px-3.5 py-2.5 rounded-xl text-sm font-medium">📑 Mục lục</button>
+        <button class="btn-next-chap theme-btn px-4 py-2.5 rounded-xl text-sm font-medium disabled:opacity-35 disabled:cursor-not-allowed">Chương sau →</button>
+      </div>
+
+      <div class="mt-6 text-center text-[11px] theme-muted">
+        Phím tắt: ← / → chuyển chương • M mở mục lục • F chế độ tập trung
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== SETTINGS POPOVER ==================== -->
+  <div id="panel-settings" class="hidden fixed top-14 right-3 z-40 w-80 max-w-[92vw] theme-surface border rounded-2xl shadow-2xl p-4 space-y-4 text-xs">
+    <div class="flex items-center justify-between pb-2 border-b" style="border-color: var(--border);">
+      <span class="font-bold text-sm">⚙ Tùy chỉnh đọc truyện</span>
+      <button id="btn-close-settings" class="theme-muted hover:opacity-100 text-base leading-none">&times;</button>
+    </div>
+
+    <!-- Theme -->
+    <div class="space-y-1.5">
+      <div class="font-semibold theme-muted">Màu nền</div>
+      <div class="grid grid-cols-4 gap-1.5">
+        <button class="theme-pick py-2 rounded-lg border text-center font-medium" data-theme="dark" style="background:#0f1218; color:#d8dee9; border-color:#263042;">Tối</button>
+        <button class="theme-pick py-2 rounded-lg border text-center font-medium" data-theme="sepia" style="background:#f4ecd8; color:#3b2f23; border-color:#d5c5a1;">Giấy</button>
+        <button class="theme-pick py-2 rounded-lg border text-center font-medium" data-theme="mint" style="background:#cce8cf; color:#1c3121; border-color:#9ec8a4;">Xanh</button>
+        <button class="theme-pick py-2 rounded-lg border text-center font-medium" data-theme="light" style="background:#ffffff; color:#1e293b; border-color:#cbd5e1;">Sáng</button>
+      </div>
+    </div>
+
+    <!-- Font Family -->
+    <div class="space-y-1.5">
+      <div class="font-semibold theme-muted">Kiểu chữ</div>
+      <select id="opt-font" class="theme-btn w-full rounded-lg px-2.5 py-1.5 text-xs">
+        <option value="'Merriweather', Georgia, serif">Merriweather (Sách in)</option>
+        <option value="'Lora', Georgia, serif">Lora (Mềm mại)</option>
+        <option value="'Inter', system-ui, sans-serif">Inter (Hiện đại)</option>
+      </select>
+    </div>
+
+    <!-- Font Size -->
+    <div class="flex items-center justify-between gap-2">
+      <span class="font-semibold theme-muted">Cỡ chữ (<span id="lbl-font-size">19px</span>)</span>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-fs-dec" class="theme-btn px-3 py-1 rounded-lg font-bold">A-</button>
+        <button id="btn-fs-inc" class="theme-btn px-3 py-1 rounded-lg font-bold">A+</button>
+      </div>
+    </div>
+
+    <!-- Line Height -->
+    <div class="space-y-1">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold theme-muted">Giãn dòng</span>
+        <span id="lbl-line-height">1.85</span>
+      </div>
+      <input id="opt-line-height" type="range" min="1.5" max="2.3" step="0.05" value="1.85" class="w-full cursor-pointer" />
+    </div>
+
+    <!-- Width -->
+    <div class="space-y-1.5">
+      <div class="font-semibold theme-muted">Độ rộng khung đọc</div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button class="width-pick theme-btn py-1.5 rounded-lg" data-width="680">Hẹp</button>
+        <button class="width-pick theme-btn py-1.5 rounded-lg" data-width="820">Vừa</button>
+        <button class="width-pick theme-btn py-1.5 rounded-lg" data-width="980">Rộng</button>
+      </div>
+    </div>
+
+    <!-- Indent -->
+    <label class="flex items-center justify-between cursor-pointer pt-1">
+      <span class="font-semibold theme-muted">Thụt đầu dòng mỗi đoạn</span>
+      <input id="opt-indent" type="checkbox" class="rounded" />
+    </label>
+  </div>
+
+  <!-- ==================== TOC DRAWER ==================== -->
+  <div id="drawer-toc" class="hidden fixed inset-0 z-50 flex">
+    <div class="drawer-backdrop flex-1 bg-black/50 backdrop-blur-[2px]"></div>
+    <aside class="w-80 max-w-[85vw] theme-surface border-l h-full flex flex-col shadow-2xl">
+      <div class="p-4 border-b flex items-center justify-between" style="border-color: var(--border);">
+        <h3 class="font-bold text-sm">📑 Mục lục chương</h3>
+        <button class="drawer-close theme-muted hover:opacity-100 text-lg leading-none">&times;</button>
+      </div>
+      <div class="p-3 border-b" style="border-color: var(--border);">
+        <input id="toc-search" type="text" placeholder="Tìm chương..." class="theme-btn w-full rounded-lg px-3 py-1.5 text-xs outline-none" />
+      </div>
+      <div id="toc-list" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
+    </aside>
+  </div>
+
+  <!-- ==================== WIKI QUICK LOOKUP DRAWER ==================== -->
+  <div id="drawer-wiki" class="hidden fixed inset-0 z-50 flex">
+    <div class="drawer-backdrop flex-1 bg-black/50 backdrop-blur-[2px]"></div>
+    <aside class="w-96 max-w-[90vw] theme-surface border-l h-full flex flex-col shadow-2xl">
+      <div class="p-4 border-b flex items-center justify-between" style="border-color: var(--border);">
+        <h3 class="font-bold text-sm">🧠 Tra cứu nhanh Wiki</h3>
+        <button class="drawer-close theme-muted hover:opacity-100 text-lg leading-none">&times;</button>
+      </div>
+      <div class="p-3 border-b" style="border-color: var(--border);">
+        <input id="wiki-lookup-search" type="text" placeholder="Tìm nhân vật, kỹ năng, cảnh giới..." class="theme-btn w-full rounded-lg px-3 py-1.5 text-xs outline-none" />
+      </div>
+      <div id="wiki-lookup-list" class="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs"></div>
+    </aside>
+  </div>
+
+  <!-- ==================== CLOUD SYNC MODAL (GITHUB GIST) ==================== -->
+  <div id="modal-cloud-sync" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]">
+    <div class="theme-surface border rounded-2xl w-full max-w-md shadow-2xl overflow-hidden text-xs">
+      <div class="px-4 py-3 border-b flex items-center justify-between" style="border-color: var(--border);">
+        <h3 class="font-bold text-sm">☁️ Đồng bộ Cloud (GitHub Gist)</h3>
+        <button id="btn-close-cloud" class="theme-muted hover:opacity-100 text-lg leading-none">&times;</button>
+      </div>
+
+      <!-- Local Mode Pane -->
+      <div id="cloud-local-pane" class="p-4 space-y-3">
+        <p class="theme-muted leading-relaxed">
+          Up giao diện lên Netlify <b>1 lần duy nhất</b>. Mỗi lần viết chương mới, bấm <b>☁️ Đẩy truyện lên Gist</b> — điện thoại mở Netlify sẽ tự tải chương mới về, không tốn thêm lượt deploy Netlify!
+        </p>
+        <div class="space-y-1">
+          <label class="font-semibold theme-muted block">GitHub Token (chỉ tick quyền <code class="px-1 rounded border" style="border-color:var(--border);">gist</code>)</label>
+          <input id="cloud-github-token" type="password" placeholder="ghp_... (để trống nếu đã lưu trước đó)" class="theme-btn w-full rounded-lg px-3 py-2 text-xs outline-none" />
+          <div class="text-[10px] theme-muted">Tạo tại: github.com/settings/tokens → Tokens (classic) → tick mỗi ô <b>gist</b>. Token chỉ lưu trên máy bạn.</div>
+        </div>
+        <div class="space-y-1">
+          <label class="font-semibold theme-muted block">Gist ID (để trống lần đầu để tự tạo Secret Gist mới)</label>
+          <input id="cloud-gist-id" type="text" placeholder="Tự động điền sau lần đẩy đầu tiên..." class="theme-btn w-full rounded-lg px-3 py-2 text-xs font-mono outline-none" />
+        </div>
+        <div id="cloud-sync-status" class="hidden p-2.5 rounded-lg border text-[11px]" style="border-color: var(--border);"></div>
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button id="btn-cloud-export-html" type="button" class="theme-btn px-3 py-2 rounded-lg font-medium">📦 Xuất index.html</button>
+          <button id="btn-push-gist" type="button" class="px-3.5 py-2 rounded-lg font-semibold text-white" style="background: var(--accent);">☁️ Đẩy truyện lên Gist</button>
+        </div>
+      </div>
+
+      <!-- Remote / Netlify Mode Pane -->
+      <div id="cloud-remote-pane" class="hidden p-4 space-y-3">
+        <p class="theme-muted leading-relaxed">
+          Nhập <b>Gist ID</b> để đồng bộ chương mới trực tiếp từ GitHub Gist về điện thoại / trình duyệt này.
+        </p>
+        <div class="space-y-1">
+          <label class="font-semibold theme-muted block">Gist ID</label>
+          <input id="remote-gist-id-input" type="text" placeholder="Dán Gist ID..." class="theme-btn w-full rounded-lg px-3 py-2 text-xs font-mono outline-none" />
+        </div>
+        <div id="remote-sync-status" class="hidden p-2.5 rounded-lg border text-[11px]" style="border-color: var(--border);"></div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btn-remote-save-pull" type="button" class="px-3.5 py-2 rounded-lg font-semibold text-white" style="background: var(--accent);">🔄 Lưu &amp; Tải truyện mới</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>window.__REMOTE_GIST_ID__ = "e708baedc0ac540a6a744d43f162fd59"; window.__NOVEL_BUNDLE__ = {"generated_at": "2026-12-04 22:22:13", "novels": [{"id": "vong-du-ta-co-the-tang-phuc-van-vat-7163a9", "title": "Võng Du: Ta Có Thể Tăng Phúc Vạn Vật", "genre": "Đô Thị, Huyền Huyễn, Số Liệu Hóa", "synopsis": "Thế giới thực đột ngột bước vào kỷ nguyên Toàn Cầu Số Liệu Hóa, mọi sinh vật đều bị bảng thuộc tính và hệ thống cấp độ chi phối, mở đầu bằng làn sóng tang thi và quái vật bùng phát khắp các đô thị. Nhân vật chính (Lâm Phong) trọng sinh trở về ngay trước thời khắc tận thế giáng lâm 10 phút, thức tỉnh thiên phú duy nhất cấp Thần Thoại: Tăng Phúc Vạn Vật. Bằng khả năng cường hóa gấp bội mọi vật phẩm, trang bị, kỹ năng và rương phần thưởng từ gốc (kết hợp bug tăng phúc kép lên rương và vật phẩm mở ra), nhân vật chính chiếm lấy tiên cơ từ những phút đầu tiên, từng bước quét ngang tang thi, dị thú và thế lực dị giới để đứng trên đỉnh cao nhân loại.", "chapter_count": 3, "first_chapter": 1, "latest_chapter": 3, "total_words": 7891, "updated_at": "2026-12-04 22:03:03"}], "details": {"vong-du-ta-co-the-tang-phuc-van-vat-7163a9": {"meta": {"id": "vong-du-ta-co-the-tang-phuc-van-vat-7163a9", "title": "Võng Du: Ta Có Thể Tăng Phúc Vạn Vật", "genre": "Đô Thị, Huyền Huyễn, Số Liệu Hóa", "synopsis": "Thế giới thực đột ngột bước vào kỷ nguyên Toàn Cầu Số Liệu Hóa, mọi sinh vật đều bị bảng thuộc tính và hệ thống cấp độ chi phối, mở đầu bằng làn sóng tang thi và quái vật bùng phát khắp các đô thị. Nhân vật chính (Lâm Phong) trọng sinh trở về ngay trước thời khắc tận thế giáng lâm 10 phút, thức tỉnh thiên phú duy nhất cấp Thần Thoại: Tăng Phúc Vạn Vật. Bằng khả năng cường hóa gấp bội mọi vật phẩm, trang bị, kỹ năng và rương phần thưởng từ gốc (kết hợp bug tăng phúc kép lên rương và vật phẩm mở ra), nhân vật chính chiếm lấy tiên cơ từ những phút đầu tiên, từng bước quét ngang tang thi, dị thú và thế lực dị giới để đứng trên đỉnh cao nhân loại.", "world_rules": "Hệ thống số liệu & Phân cấp: Toàn nhân loại thức tỉnh bảng thuộc tính cá nhân (Sức mạnh, Nhanh nhẹn, Thể chất, Tinh thần), lên cấp bằng cách tiêu diệt quái vật. Phẩm chất trang bị, kỹ năng, thiên phú: Phổ Thông (Trắng) -> Tinh Anh (Lục) -> Hiếm (Lam) -> Sử Thi (Tím) -> Truyền Thuyết (Cam) -> Thần Thoại (Đỏ).\n\nCơ chế Bàn tay vàng [Tăng Phúc Vạn Vật]: Hiện tại Cấp 1 — tăng phúc bội số 100 lần lên vật phẩm, trang bị, sách kỹ năng và rương phần thưởng, kích hoạt hiệu ứng biến dị vượt chuẩn (Hồi chiêu: 1 phút/lần). Đặc biệt có thể lợi dụng cơ chế \"tăng phúc kép\": tăng phúc rương để ép nâng phẩm chất toàn bộ vật phẩm bên trong, sau đó tiếp tục tăng phúc trực tiếp từng vật phẩm mở ra để đột phá vượt cấp.\n\nQuy luật sinh tồn & Tiền tệ: Tinh Tệ rơi ra từ quái vật là đơn vị giao dịch chính. Giai đoạn đầu tập trung sinh tồn đô thị, săn Boss ẩn, kết giao đồng đội đáng tin; giai đoạn sau chinh phạt bí cảnh và chiến trường vạn tộc.\n\nGiọng văn & Ngôi kể: Ngôi thứ ba bám sát nhân vật chính. Thiên hướng sảng văn nhịp độ nhanh, giàu tính giải trí. Nhân vật chính thông minh, giàu kinh nghiệm kiếp trước, giữ khiếu hài hước đời thường (hay độc thoại dí dỏm, trêu chọc tình huống); sống có nguyên tắc, không lợi dụng người vô tội nhưng sát phạt dứt khoát với kẻ động sát tâm.", "wiki_categories": [{"id": "characters", "name": "Nhân vật", "color": "#818cf8"}, {"id": "talents", "name": "Thiên phú / Huyết mạch", "color": "#c084fc"}, {"id": "skills", "name": "Công pháp / Kỹ năng", "color": "#34d399"}, {"id": "equipment", "name": "Trang bị / Vũ khí", "color": "#fb923c"}, {"id": "items", "name": "Vật phẩm / Đan dược", "color": "#2dd4bf"}, {"id": "realms", "name": "Cảnh giới / Cấp bậc", "color": "#fbbf24"}, {"id": "system_rules", "name": "Hệ thống / Quy tắc", "color": "#3b82f6"}, {"id": "races_monsters", "name": "Chủng tộc / Quái vật", "color": "#ef4444"}, {"id": "factions", "name": "Thế lực / Tổ chức", "color": "#38bdf8"}, {"id": "locations", "name": "Địa danh / Bí cảnh", "color": "#84cc16"}, {"id": "resources", "name": "Tiền tệ / Tài nguyên", "color": "#facc15"}, {"id": "events", "name": "Sự kiện / Phục bút", "color": "#f472b6"}, {"id": "other", "name": "Khác", "color": "#94a3b8"}], "created_at": "2026-12-04 01:45:02", "updated_at": "2026-12-04 22:03:03"}, "chapters": [{"number": 1, "title": "Chương 1", "word_count": 1424, "has_content": true, "updated_at": "2026-12-04 12:27:41"}, {"number": 2, "title": "Chương 2", "word_count": 3037, "has_content": true, "updated_at": "2026-12-04 13:22:52"}, {"number": 3, "title": "Chương 3: Tăng Phúc Kép Bùng Nổ, Ám Chiêu Vô Hình", "word_count": 3430, "has_content": true, "updated_at": "2026-12-04 22:03:03"}], "wiki": [{"id": "w_5708b12c", "category": "Tiền tệ / Tài nguyên", "name": "Tinh Tệ", "tags": ["Tinh Tệ", "Tiền tệ hệ thống", "Tài nguyên", "Rương Tân Thủ Biến Dị", "Phần thưởng diệt quái"], "description": "Đơn vị tiền tệ lưu hành trong hệ thống Toàn Cầu Số Liệu Hóa. Lâm Phong nhận được 100 Tinh Tệ sau khi mở Rương Tân Thủ Biến Dị (Hiếm - Lam) trước giờ G, sau đó kiếm thêm 12 Tinh Tệ từ việc diệt 8 Tang Thi Sơ Cấp và 500 Tinh Tệ từ việc hạ gục Boss Tinh Anh Ma Diễm Hắc Báo, nâng tổng số lên 612 Tinh Tệ.", "status": "Lâm Phong đang sở hữu 612 Tinh Tệ trong hành trang hệ thống", "last_updated_chapter": 2}, {"id": "w_871395dd", "category": "Vật phẩm / Đan dược", "name": "Sinh Mệnh Dược Dịch Cao Cấp", "tags": ["Sinh Mệnh Dược Dịch Cao Cấp", "Dược dịch", "Hồi phục sinh mệnh", "Chất lượng Hiếm (Lam)"], "description": "Loại dược dịch hồi phục cao cấp rơi ra từ Rương Tân Thủ Biến Dị chất lượng Hiếm (Lam), giúp người chơi phục hồi thương thế và sinh mệnh trong chiến đấu.", "status": "Lâm Phong đang cất giữ 5 bình trong hành trang hệ thống", "last_updated_chapter": 1}, {"id": "w_e72ab6bc", "category": "Vật phẩm / Đan dược", "name": "Tinh Lực Dược Dịch Cao Cấp", "tags": ["Tinh Lực Dược Dịch Cao Cấp", "Dược dịch", "Hồi phục tinh lực", "Chất lượng Hiếm (Lam)"], "description": "Loại dược dịch cao cấp rơi ra từ Rương Tân Thủ Biến Dị chất lượng Hiếm (Lam), dùng để bổ sung tinh lực khi thi triển kỹ năng liên tục.", "status": "Lâm Phong đang cất giữ 5 bình trong hành trang hệ thống", "last_updated_chapter": 1}, {"id": "w_4963b31d", "category": "Công pháp / Kỹ năng", "name": "Khí Nhận Trảm", "tags": ["Khí Nhận Trảm", "Sách kỹ năng", "Chất lượng Hiếm (Lam)", "Tiền thân của Vô Ảnh Trảm"], "description": "Cuốn sách kỹ năng chất lượng Hiếm (Lam) mở ra từ Rương Tân Thủ Biến Dị. Được Lâm Phong dùng làm phôi kích hoạt hiệu ứng tăng phúc kép lần thứ hai để tiến hóa vượt cấp thành kỹ năng Sử Thi [Vô Ảnh Trảm].", "status": "Đã bị tiêu hao để tiến hóa thành Vô Ảnh Trảm (Sử Thi - Tím)", "last_updated_chapter": 1}, {"id": "w_19bb1042", "category": "Chủng tộc / Quái vật", "name": "Boss Ẩn Hầm Xe Chung Cư Thanh Vân", "tags": ["Boss Ẩn Hầm Xe Chung Cư Thanh Vân", "Boss ẩn đầu tiên toàn máy chủ", "Mục tiêu săn bắn", "Giang Thành", "Ma Diễm Hắc Báo", "Boss Tinh Anh", "Cấp 5"], "description": "Con Boss ẩn đầu tiên của toàn máy chủ xuất hiện tại khu vực hầm xe B1 chung cư Thanh Vân (Giang Thành) ngay khi Toàn Cầu Số Liệu Hóa bắt đầu. Chân thân là Ma Diễm Hắc Báo (Boss Tinh Anh Cấp 5, HP 8.500, Nhanh nhẹn 52), sở hữu lông cứng như kim gang và các kỹ năng Ma Diễm Thiêu Thiêu, Bóng Ma Tàng Hình, Xé Thiêng Tử Thần. Kiếp trước nó từng giết 17 cường giả cấp 10–12 của công hội Thiên Long, nhưng ở đời này đã bị Lâm Phong nhân lúc mới biến dị chưa ổn định đánh bại và đoạt First Kill.", "status": "Đã bị Lâm Phong tiêu diệt tại hầm xe B1 chung cư Thanh Vân (First Kill toàn máy chủ)", "last_updated_chapter": 2}, {"id": "w_c7a15e99", "category": "Nhân vật", "name": "Lâm Phong", "tags": ["Lâm Phong", "Chủ nhân công", "Trọng sinh", "Tăng Phúc Vạn Vật", "Kẻ Săn Boss Đầu Tiên Toàn Máy Chủ", "Cấp 5", "Nhân vật chính", "Thần Thoại"], "description": "Cập nhật lên Cấp 5 (chưa cộng 15 điểm thuộc tính tự do và 3 điểm kỹ năng mới nhận). Kỹ năng Vô Ảnh Trảm đạt Cấp 2 (6 luồng đao khí, 385% sát thương). Trang bị thêm Áo Giáp Da Long Nhím Biến Dị (Hiếm). Sở hữu 612 Tinh Tệ và 1 Rương Thần Bí (Sử Thi) trong hành trang.", "status": "Cấp 5, Đang mở rương Boss tại hầm xe B1 chung cư Thanh Vân", "last_updated_chapter": 2}, {"id": "w_f962edcf", "category": "Công pháp / Kỹ năng", "name": "Vô Ảnh Trảm", "tags": ["Vô Ảnh Trảm", "Đao pháp", "Sử Thi (Tím)", "Cấp 2", "6 luồng đao khí", "Xuyên giáp 30%", "Đao Khí Ngưng Hình: Nhất Ký Tử Thần", "Sử Thi", "Xuyên giáp"], "description": "Đã nâng lên Cấp 2: vung đao tạo ra 6 luồng đao khí vô hình, gây 385% sát thương vật lý, xuyên giáp 30%, giảm 0.5 giây hồi chiêu. Có thể ép 6 luồng đao khí ngưng tụ thành một điểm duy nhất để dồn sát thương chí mạng cận chiến.", "status": "Đã học, Cấp 2", "last_updated_chapter": 2}, {"id": "w_b6dc20d4", "category": "Trang bị / Vũ khí", "name": "Áo Giáp Da Long Nhím Biến Dị", "tags": ["Áo Giáp Da Long Nhím Biến Dị", "Giáp thân", "Hiếm (Lam)", "Tiến hóa từ Áo Khoác Da Súc Vật", "Phòng thủ +80", "Nhanh nhẹn +5", "Hiếm", "Giáp trụ", "Tăng phúc", "Áo giáp"], "description": "Biến dị x100 lần từ Áo Khoác Da Súc Vật (Phổ Thông). Phòng thủ +80, Giảm 15% sát thương vật lý, Nhanh nhẹn +5, Độ bền 500/500.", "status": "Đang trang bị trên người Lâm Phong", "last_updated_chapter": 2}, {"id": "w_a49fd44c", "category": "Vật phẩm / Đan dược", "name": "Tinh Thể Phổ Thông", "tags": ["Tinh Thể Phổ Thông", "Vật phẩm rơi từ quái vật", "Tu luyện", "Hấp thu năng lượng"], "description": "Vật phẩm tinh thể năng lượng rơi ra khi tiêu diệt tang thi sơ cấp. Người chơi có thể ngồi thiền hấp thu năng lượng bên trong để gia tăng thực lực khi ở nơi an toàn.", "status": "Lâm Phong đang cất giữ 3 viên trong túi đồ để chờ thời điểm an toàn hấp thu", "last_updated_chapter": 2}, {"id": "w_88d0d9b9", "category": "Vật phẩm / Đan dược", "name": "Rương Thần Bí (Sử Thi)", "tags": ["Rương Thần Bí (Sử Thi)", "Rương Thần Bí", "Chất lượng Sử Thi (Tím)", "Phần thưởng First Kill", "Rương phần thưởng", "Rương thưởng", "Sử Thi", "Chiến Công Đầu Tiên", "Rương báu", "Thành tựu"], "description": "Phần thưởng hệ thống trao tặng cho thành tựu Người Đầu Tiên Tiêu Diệt Thủ Lĩnh Toàn Máy Chủ. Đang nằm trong hành trang của Lâm Phong, có thể kết hợp Tăng Phúc Vạn Vật để đẩy lên phẩm chất Truyền Thuyết (Cam).", "status": "Chưa mở, nằm trong hành trang Lâm Phong", "last_updated_chapter": 2}, {"id": "w_637d21f3", "category": "Vật phẩm / Đan dược", "name": "Rương Boss Tinh Anh", "tags": ["Rương Boss Tinh Anh", "Chất lượng Hiếm (Lam)", "Rơi từ Ma Diễm Hắc Báo", "Đang tăng phúc"], "description": "Chiếc rương gỗ khảm đồng chất lượng Hiếm (Lam) rơi ra sau khi tiêu diệt Boss Tinh Anh Ma Diễm Hắc Báo. Lâm Phong đang dùng thiên phú Tăng Phúc Vạn Vật cường hóa nó lên cấp Sử Thi nhằm thực hiện chuỗi tăng phúc kép.", "status": "Đang được Lâm Phong kích hoạt Tăng Phúc Vạn Vật x100 tại hầm xe B1", "last_updated_chapter": 2}, {"id": "w_f3b807f3", "category": "Sự kiện / Phục bút", "name": "First Kill Toàn Máy Chủ: Ma Diễm Hắc Báo", "tags": ["First Kill Toàn Máy Chủ: Ma Diễm Hắc Báo", "First Kill Toàn Máy Chủ", "Kẻ Săn Boss Đầu Tiên Toàn Máy Chủ", "Bảng Vinh Danh Vạn Giới", "Thông báo toàn máy chủ"], "description": "Sự kiện chấn động toàn bộ người chơi Giang Thành và máy chủ khi Lâm Phong đơn độc hạ gục Boss Tinh Anh Ma Diễm Hắc Báo ngay ngày đầu tận thế. Kỷ lục này giúp tên Lâm Phong được khắc lên Bảng Vinh Danh Vạn Giới, đồng thời mang về danh hiệu 'Kẻ Săn Boss Đầu Tiên Toàn Máy Chủ', +100 Danh vọng và 1 Rương Thần Bí (Sử Thi).", "status": "Đã hoàn thành và phát thông báo toàn máy chủ trong Chương 2", "last_updated_chapter": 2}, {"id": "w_4b5d7ff5", "category": "Thế lực / Tổ chức", "name": "Công hội Thiên Long", "tags": ["Công hội Thiên Long", "Thế lực kiếp trước", "Tổ chức người chơi"], "description": "Một công hội người chơi ở kiếp trước của Lâm Phong. Theo ký ức của hắn, phải 3 ngày sau tận thế công hội này mới phát hiện ra Ma Diễm Hắc Báo dưới hầm xe chung cư Thanh Vân và phải trả giá bằng sinh mạng của 17 cường giả cấp 10–12 mới hạ được nó.", "status": "Chưa thành lập ở hiện tại (thông tin từ ký ức kiếp trước của Lâm Phong)", "last_updated_chapter": 2}, {"id": "w_8a6aa140", "category": "Nhân vật", "name": "Tô Thanh Nguyệt", "tags": ["Tô Thanh Nguyệt", "Giảng viên đại học", "Tầng 8", "Đồng minh tiềm năng", "Nữ chính tiềm năng", "Hàn Băng Thánh Thể", "Giảng viên"], "description": "Nữ giảng viên đại học sống tại phòng 1104 chung cư Thanh Vân, dung mạo thanh tú, tính cách điềm tĩnh và kiên cường. Sở hữu tiềm chất Hàn Băng Thánh Thể chưa thức tỉnh hoàn toàn, từng là nữ cường giả hệ Băng nổi danh Giang Thành kiếp trước. Đã nhận nước và lương khô từ Lâm Phong để đổi lấy thông tin tầng dưới.", "status": "Đang cố thủ tại căn hộ 1104 chung cư Thanh Vân", "last_updated_chapter": 2}, {"id": "w_8f754896", "category": "Chủng tộc / Quái vật", "name": "Ma Diễm Hắc Báo", "tags": ["Ma Diễm Hắc Báo", "Thủ Lĩnh Tinh Anh", "Hầm xe B1", "Hỏa hệ", "Boss Tinh Anh", "Đã tiêu diệt"], "description": "Boss ẩn đầu tiên tại hầm xe B1 chung cư Thanh Vân (Cấp 5, HP 8.500). Sở hữu kỹ năng Ma Diễm Thiêu Đốt, Bóng Ma Tàng Hình và Trảo Xé Tử Thần. Đã bị Lâm Phong tiêu diệt để giành kỷ lục toàn máy chủ.", "status": "Đã bị tiêu diệt", "last_updated_chapter": 2}, {"id": "w_8df87f10", "category": "Sự kiện / Phục bút", "name": "Kẻ ẩn nấp trong góc tối hầm xe B1", "tags": ["Kẻ ẩn nấp trong góc tối hầm xe B1", "Phục bút", "Nguy cơ", "Hầm xe B1"], "description": "Ngay khi Lâm Phong vừa tăng phúc Rương Kho Báu Tinh Anh lên phẩm chất Sử Thi, một luồng sát khí lạnh lẽo cùng tiếng kim loại va chạm phát ra từ sau dãy xe phủ bạt ở góc tối hầm B1 khóa chặt lấy lưng hắn.", "status": "Đang diễn ra (cuối Chương 2)", "last_updated_chapter": 2}, {"id": "w_42c705bc", "category": "Vật phẩm / Đan dược", "name": "Rương Boss Tinh Anh (Đã Tăng Phúc)", "tags": ["Rương Boss Tinh Anh (Đã Tăng Phúc)", "Rương báu", "Sử Thi", "Tăng phúc kép"], "description": "Chiếc rương phẩm chất Hiếm (Lam) rơi ra từ Ma Diễm Hắc Báo, vừa được Lâm Phong kích hoạt Tăng Phúc Vạn Vật x100 đẩy lên phẩm chất Sử Thi (Tím), chuẩn bị mở để thực hiện tăng phúc lần hai lên vật phẩm bên trong.", "status": "Vừa nâng cấp lên Sử Thi, chuẩn bị mở", "last_updated_chapter": 2}]}}, "chapters": {"vong-du-ta-co-the-tang-phuc-van-vat-7163a9": {"1": {"number": 1, "title": "Chương 1", "content": "Chương 1: Trọng Sinh Khai Cục, Thần Cấp Thiên Phú Tăng Phúc Vạn Vật!\n\nLâm Phong bỗng nhiên mở choàng mắt, ánh mắt sắc bén như chim ưng quét khắp xung quanh, bàn tay theo bản năng sờ về phía thắt lưng trống không.\n\nMình... vậy mà chưa chết?\n\nTrong thức hải một mảnh hỗn loạn, ký ức cuối cùng dừng lại ở khoảnh khắc trước khi rơi vào bóng tối vĩnh hằng — dưới vòng vây của đám Tang Thi Thần Cấp, hắn kiệt sức mà gục ngã, cứ ngỡ đã hồn phi phách tán.\n\n*Rè... rè...*\n\nChiếc điện thoại đặt trên tủ đầu giường rung lên. Lâm Phong nhíu mày cầm lên nhìn lướt qua, đồng tử lập tức co rụt lại. Trên màn hình hiển thị rõ ràng ngày tháng của năm năm trước, ngay trước thời điểm Toàn Cầu Số Liệu Hóa giáng lâm đúng mười phút!\n\nHắn vậy mà trọng sinh rồi!\n\nCảm giác sống sót sau tai nạn khiến lồng ngực hắn nhẹ nhõm hẳn đi, ngay sau đó là một trận mừng thầm dâng lên trong lòng. Đời trước, hắn vốn chỉ là một thanh niên bình thường hai mươi tuổi. Ngày tận thế ập đến, trật tự sụp đổ, con người thức tỉnh bảng thuộc tính để chống lại đại quân Tang Thi. Hắn lăn lộn suốt năm năm, trải qua vô số trận chiến sinh tử mới bò lên được đỉnh cao, nhưng sau cùng vẫn không thể xoay chuyển càn khôn.\n\nBất quá đời này mang theo kinh nghiệm kiếp trước, hắn nhất định sẽ mạnh hơn trước đây gấp trăm ngàn lần!\n\nLâm Phong nhếch mép cười khẽ, ánh mắt lóe lên tia ranh mãnh. Nói thật, bản chất hắn vốn là một tên háo sắc chính hiệu, ai muốn ngày nào cũng chém giết tang thi đẫm máu chứ? Đều là hoàn cảnh ép buộc cả thôi! Đời này không chỉ phải đi lên đỉnh phong, xóa sổ đám tang thi kia vĩnh viễn, mà còn phải hảo hảo hưởng thụ cuộc sống, chinh phục hết thảy mỹ nhân thiên hạ mới không uổng công trọng sinh một chuyến!\n\nĐúng lúc này, một luồng ánh sáng đỏ rực mang theo khí tức cổ xưa bùng nổ từ sâu trong linh hồn hắn.\n\n【Đinh! Chúc mừng túc chủ thức tỉnh thiên phú duy nhất cấp Thần Thoại: Tăng Phúc Vạn Vật!】\n【Hiệu quả hiện tại: Cấp 1 — Mở khóa mức tăng phúc tối đa 100 lần đối với mọi vật phẩm, trang bị, sách kỹ năng và rương phần thưởng, kích hoạt biến dị vượt chuẩn (Hồi chiêu: 1 phút).】\n\nLâm Phong sững người mất hai giây, sau đó suýt chút nữa nhảy cẫng lên giường.\n\nMẹ nó, đây là tiết tấu muốn cất cánh bay lên trời luôn a! Đời trước hắn thức tỉnh thiên phú cấp Truyền Thuyết đã được xưng tụng là thiên kiêu đứng đầu nhân loại, bất quá đem so với cái thiên phú Thần Thoại này, quả thực chỉ là một tên đệ đệ không hơn không kém!\n\nKhông chút chần chừ, ánh mắt hắn lập tức khóa chặt vào con dao găm sinh tồn cấp Phổ Thông trên bàn cùng một chiếc hộp quà màu xám vừa ngưng tụ giữa không trung — quà tặng mặc định của hệ thống trước giờ G.\n\nThiên phú cấp 1 có thời gian hồi chiêu một phút, nhưng hắn hiện tại có trọn vẹn mười phút trước khi tận thế bùng nổ, thời gian hoàn toàn dư dả!\n\n\"Tăng phúc thanh dao găm trước!\"\n\nMột luồng quang mang chói lòa lóe lên, áp lực năng lượng cường đại chấn động cả căn phòng chung cư Thanh Vân.\n\n【Tăng phúc 100 lần thành công! Dao găm sinh tồn (Trắng) biến dị tiến hóa thành Chiến Đao Khởi Nguyên (Hiếm - Lam): Công kích +150, Độ sắc bén +100%, Độ bền vĩnh viễn!】\n\nCầm thanh chiến đao nặng trịch vừa xuất hiện trên tay, Lâm Phong hài lòng gật đầu. Hắn kiên nhẫn ngồi xuống mép giường, nhìn đồng hồ đếm ngược trên điện thoại nhảy qua tròn một phút. Ngay khi thời gian hồi chiêu vừa kết thúc, ánh mắt hắn lập tức chuyển sang chiếc hộp quà lơ lửng giữa không trung.\n\n\"Tăng phúc Rương Tân Thủ!\"\n\n【Tăng phúc 100 lần thành công! Rương Tân Thủ (Trắng) biến dị thành Rương Tân Thủ Biến Dị (Hiếm - Lam)!】\n\nLâm Phong mở tung chiếc rương biến dị, một luồng ánh sáng xanh lam rực rỡ lập tức tràn ngập căn phòng, kèm theo tiếng rơi lanh canh vui tai.\n\n【Chúc mừng mở ra Rương Tân Thủ Biến Dị (Hiếm - Lam), nhận được: Tinh Tệ x100, Sinh Mệnh Dược Dịch Cao Cấp x5, Tinh Lực Dược Dịch Cao Cấp x5, Sách kỹ năng [Khí Nhận Trảm] (Hiếm - Lam)!】\n\nNhìn đống vật phẩm chất thành một đống nhỏ trên giường, khóe miệng Lâm Phong giật giật, sau đó đồng tử bỗng nhiên sáng rực như vừa phát hiện ra châu báu.\n\nKhoan đã... Rương tân thủ mặc định của hệ thống keo kiệt đến mức bình thường chỉ rơi ra vài mẩu lương khô và một cuốn sách kỹ năng cấp Phổ Thông (Trắng). Nhờ hắn tăng phúc chiếc rương trước, toàn bộ phần thưởng bên trong đã tự động bị ép nâng phẩm chất lên hẳn cấp Hiếm (Lam)!\n\n\"Nếu đã vậy... ta tiếp tục ném Tăng Phúc vào chính cuốn sách kỹ năng màu Lam này thì sao?!\"\n\nTim Lâm Phong đập thình thịch. Nói cách khác, vật phẩm mở từ rương biến dị hoàn toàn có thể ăn trọn hiệu ứng **tăng phúc hai lần**! Một cái bug nghịch thiên đến mức ngay cả hệ thống cũng không tính tới!\n\nChờ đúng một phút hồi chiêu trôi qua, Lâm Phong không chút do dự chộp lấy cuốn sách kỹ năng tỏa lam quang kia, kích hoạt thiên phú lần thứ ba!\n\n【Tăng phúc 100 lần thành công! Sách kỹ năng [Khí Nhận Trảm] (Hiếm - Lam) biến dị vượt cấp, tiến hóa thành [Vô Ảnh Trảm] (Sử Thi - Tím): Vung đao tạo ra 5 luồng đao khí vô hình tốc độ cực hạn, gây 350% sát thương vật lý, kèm hiệu ứng xuyên giáp 30%!】\n\nPhẩm chất Sử Thi màu tím! Ngay tại thời điểm tận thế còn chưa chính thức giáng lâm!\n\nNhìn bảng thuộc tính kỹ năng sáng rực ánh tím trước mắt, hai mắt Lâm Phong tỏa sáng rực rỡ.\n\nThứ này quả nhiên ngưu bức a! Quản ngươi có cái gì thiên phú nghịch thiên hay huyết mạch thần bí, lão tử trực tiếp dùng bug tăng phúc kép nghiền nát! Trước thực lực tuyệt đối, hết thảy mưu mô thủ đoạn đều chỉ là trò cười vô nghĩa!\n\nHắn cất gọn số dược dịch cùng Tinh Tệ vào hành trang hệ thống, sau đó vỗ thẳng cuốn sách kỹ năng màu tím vào trán. Một dòng tri thức mát lạnh lập tức dung nhập vào thức hải. Ngay sau đó, Lâm Phong rút thanh Chiến Đao Khởi Nguyên ra khỏi vỏ, thân đao dài ba thước ánh lên hàn quang lạnh lẽo, trọng lượng vừa vặn hoàn hảo trong lòng bàn tay.\n\n\"Thử uy lực xem nào!\"\n\nLâm Phong trầm giọng quát khẽ, cổ tay khẽ lật, một chiêu [Vô Ảnh Trảm] thuận thế chém ngang về phía bức tường bê tông cốt thép bên cạnh.\n\n*Xoẹt! Xoẹt! Xoẹt!*\n\nNăm đạo đao khí gần như trong suốt xé gió lao đi trong nháy mắt, không hề có tiếng nổ lớn, chỉ để lại năm vết chém sâu hoắm, phẳng lì như gương trên bức tường chịu lực dày đặc!\n\n\"Sảng khoái! Chỉ mới cấp 0 mà uy lực đã đủ chém bay cường giả cấp 15 đời trước!\"\n\nLâm Phong thu đao vào vỏ, khóe miệng nhếch lên đầy tự tin. Đúng lúc này, con số đếm ngược trên màn hình điện thoại vừa nhảy về mốc 00:00. Ngoài cửa sổ kính, bầu trời xanh thẳm bỗng nhiên nhuốm một màu đỏ máu quỷ dị, những tiếng gào thét khàn đặc đầu tiên bắt đầu vang vọng khắp thành phố Giang Thành.\n\nToàn Cầu Số Liệu Hóa, chính thức bắt đầu!\n\nLâm Phong vác đao lên vai, ánh mắt nóng rực nhìn về phía cửa phòng. Mục tiêu đầu tiên: quét sạch hành lang, sau đó thẳng tiến hầm xe săn con Boss ẩn đầu tiên của toàn máy chủ!", "summary": "Lâm Phong trọng sinh về 10 phút trước thời điểm Toàn Cầu Số Liệu Hóa bùng nổ và thức tỉnh thiên phú duy nhất cấp Thần Thoại là Tăng Phúc Vạn Vật. Tận dụng thời gian chuẩn bị, hắn tăng phúc 100 lần dao găm sinh tồn thành Chiến Đao Khởi Nguyên (Hiếm - Lam) và tăng phúc Rương Tân Thủ để nhận tài nguyên cùng sách kỹ năng [Khí Nhận Trảm] (Hiếm - Lam). Phát hiện cơ chế tăng phúc kép lên vật phẩm mở từ rương biến dị, hắn tiếp tục cường hóa cuốn sách thành kỹ năng [Vô Ảnh Trảm] (Sử Thi - Tím) với uy lực tương đương cường giả cấp 15 kiếp trước. Khi bầu trời Giang Thành nhuốm đỏ và tận thế chính thức bắt đầu, Lâm Phong vác đao chuẩn bị quét sạch hành lang và tiến xuống hầm xe săn Boss ẩn đầu tiên.", "word_count": 1424, "updated_at": "2026-12-04 12:27:41"}, "2": {"number": 2, "title": "Chương 2", "content": "Chương 2: Hầm Xe Ma Quái, Kỷ Lục Đầu Tiên Toàn Máy Chủ!\n\nCánh cửa căn hộ 1402 bật mở không một tiếng động.\n\nKhông phải Lâm Phong cố tình rón rén, mà đơn giản là không cần thiết. Ở giai đoạn khởi đầu tận thế này, tang thi sơ cấp chỉ hành động theo bản năng cắn xé, tốc độ lề mề chẳng khác nào ốc sên say rượu. So với những con quái vật Nhị Giai, Tam Giai hay đám thủ lĩnh bí cảnh kiếp trước có thể xé nát xe tăng bằng tay trần, lũ xác sống trước mắt hắn chẳng khác gì những túi kinh nghiệm di động tự tìm tới cửa.\n\nHành lang tầng 14 chung cư Thanh Vân đặc quánh mùi máu tanh nồng nặc xen lẫn tử khí. Tám thân ảnh xám xịt đang điên cuồng cào cấu cánh cửa sắt của căn hộ đối diện. Nghe thấy tiếng động, chúng đồng loạt xoay đầu một cách cứng nhắc, tám đôi mắt trắng dã không tròng khóa chặt lấy Lâm Phong.\n\n[Tang Thi Sơ Cấp (Quái Thường)]Cấp độ: 1 | Sinh mệnh: 150/150\nSức mạnh: 12 | Nhanh nhẹn: 5 | Thể chất: 10\nKỹ năng: Cắn Xé (Gây 120% sát thương vật lý).\n\nBảng dữ liệu khô khan hiện lên trong tầm mắt. Lâm Phong nhếch mép cười khẽ: \"Đội giao hàng tận nơi tới rồi. Đứng yên một chút, để ta kết thúc nhanh gọn cho các ngươi đỡ vất vả.\"\n\nTâm niệm vừa động.\n\n[Kỹ năng: Vô Ảnh Trảm — Phát động!]\n\nKhông có tư thế màu mè, cũng chẳng cần hô hào chiêu thức. Một đường hàn quang lạnh lẽo lập tức xé rách không gian chật hẹp.\n\nPhốc! Phốc! Phốc! Phốc! Phốc!\n\nNăm tiếng xé thịt trùng khít vang lên gần như cùng một nhịp. Năm luồng đao khí gần như trong suốt, mỏng như cánh ve nhưng sắc bén tựa dao cạo, đan chéo vào nhau tạo thành một lưới tử thần quét ngang hành lang.\n\nNăm con tang thi đứng đầu lập tức bị cắt ngọt qua cổ, đầu lìa khỏi xác. Máu đen phun trào như vòi nước nhưng không một giọt nào chạm được vào vạt áo Lâm Phong. Ngay khoảnh khắc xuất đao, hắn đã lách ngang sang trái ba bước, né trọn vùng vấy máu.\n\n[Trúng điểm yếu! Sát thương: -525! Xuất huyết!][Trúng điểm yếu! Sát thương: -512! Xuất huyết!][Sát thương: -498!] [Sát thương: -504!] [Sát thương: -489!]\n\nDãy số đỏ rực nhảy vọt trên không trung. Uy lực 350% sát thương vật lý kèm 30% xuyên giáp của kỹ năng phẩm chất Sử Thi khi trút lên đầu quái vật cấp 1 thực sự là sự nghiền ép tuyệt đối. Ba con tang thi còn lại chỉ kịp gầm lên một tiếng khàn đặc thì bóng dáng Lâm Phong đã lướt tới, thanh Chiến Đao Khởi Nguyên vẽ ra ba đường cung lạnh lẽo.\n\nBa nhát đao. Ba cái đầu rơi xuống đất. Toàn bộ trận chiến kết thúc chưa đầy mười giây.\n\n[Đinh! Tiêu diệt Tang Thi Sơ Cấp x8. Nhận được Kinh nghiệm: 400. Tinh Tệ: 12.][Đinh! Thăng cấp! Bạn đã đạt Cấp 1. Điểm thuộc tính tự do +5. Điểm kỹ năng tự do +1.][Đinh! Thăng cấp! Bạn đã đạt Cấp 2. Điểm thuộc tính tự do +5. Điểm kỹ năng tự do +1.]\n\nLuồng năng lượng ấm áp từ thi thể quái vật tràn vào cơ thể, càn quét khắp tứ chi bách hài. Xương khớp Lâm Phong vang lên tiếng răng rắc giòn tan, từng thớ cơ như được rèn đúc lại, săn chắc và tràn đầy bùng nổ lực.\n\nHắn không chút do dự cộng toàn bộ 10 điểm thuộc tính tự do vào Nhanh nhẹn, đồng thời dùng 2 điểm kỹ năng đẩy Vô Ảnh Trảm lên Cấp 2 (Số luồng đao khí tăng lên 6, sát thương cơ bản tăng thành 385%, thời gian hồi chiêu giảm 0,5 giây).\n\n[Bảng Thuộc Tính Cập Nhật]Tên: Lâm Phong | Cấp độ: 2\nSức mạnh: 15 | Nhanh nhẹn: 28 | Thể chất: 15 | Tinh thần: 12\nSinh mệnh: 350/350 | Tinh lực: 120/120\nKỹ năng: Vô Ảnh Trảm (Sử Thi - Cấp 2): Bắn ra 6 luồng đao khí vô hình, gây 385% sát thương vật lý, xuyên giáp 30%.\n\n\"Nhanh nhẹn chạm mốc 28, tốc độ phản xạ đã vượt xa người thường gần gấp ba lần.\" Lâm Phong khẽ xoay cổ tay, hài lòng gật đầu.\n\nDưới chân đám xác sống rơi ra vài món đồ lặt vặt: 12 Tinh Tệ, 3 viên Tinh Thể Phổ Thông và một chiếc Áo Khoác Da Súc Vật (Phổ Thông) màu trắng. Hắn thu gọn Tinh Tệ cùng Tinh Thể vào hành trang, sau đó đặt tay lên chiếc áo khoác thô ráp kia.\n\n[Đinh! Phát hiện Áo Khoác Da Súc Vật (Phổ Thông). Kích hoạt Tăng Phúc Vạn Vật — Bội số x100!]\n\nQuang mang vàng kim lóe lên rồi thu liễm. Chiếc áo rách nát lập tức biến dị thành một bộ chiến giáp bó sát màu đen tuyền, bề mặt phủ kín những lớp vảy xương nhỏ mịn cứng như tinh thiết.\n\n[Áo Giáp Da Long Nhím Biến Dị (Hiếm - Lam): Phòng thủ +80, Giảm 15% sát thương vật lý, Nhanh nhẹn +5. Độ bền: 500/500.]\n\nLâm Phong khoác ngay bộ giáp mới lên người. Chất liệu nhẹ bẫng nhưng ôm khít cơ thể, đẩy chỉ số Nhanh nhẹn thực tế của hắn lên 33 điểm. Nhìn đồng hồ hồi chiêu của thiên phú vừa bắt đầu đếm ngược từ 60 giây, hắn sải bước tiến thẳng về phía cầu thang thoát hiểm để đi xuống tầng dưới.\n\nVừa bước qua chiếu nghỉ giữa tầng 12 và tầng 11, tiếng quát tháo thô lỗ cùng tiếng giằng co đã vọng lên từ phía dưới.\n\nBốn gã đàn ông lăm lăm tuýp sắt và dao phay đang vây kín lối đi. Gã cầm đầu mặt có vết sẹo dài, ánh mắt tham lam gắt gao dán chặt vào người một cô gái đang bị dồn vào góc tường.\n\nCô gái trông khoảng hai tư, hai lăm tuổi, khoác ngoài chiếc áo măng tô mỏng để lộ đường cong mảnh mai, cân đối. Mái tóc đen dài hơi rối tung trên bờ vai trắng ngần, gương mặt thanh tú tái nhợt vì căng thẳng nhưng đôi mắt phượng vẫn giữ được sự bình tĩnh đáng kinh ngạc. Trong tay cô nắm chặt một con dao gọt hoa quả, mũi dao hướng thẳng về phía trước không hề run rẩy.\n\n\"Cô giáo Tô, thời buổi này làm bộ thanh cao thì có ăn được không?\" Gã mặt sẹo cười nham nhở, bước ép tới. \"Chỉ cần ngoan ngoãn đi theo bọn anh, đồ ăn nước uống trong ba lô này sẽ chia cho cô một phần...\"\n\nTiếng bước chân từ trên tầng vọng xuống cắt ngang lời gã. Cả bốn tên đồng loạt ngẩng đầu, ánh mắt lập tức sáng rực khi nhìn thấy thanh Chiến Đao Khởi Nguyên tỏa ánh sáng xanh lam trên tay Lâm Phong.\n\n\"Ồ, gặp khách sộp rồi!\" Gã mặt sẹo liếm môi, vung tuýp sắt chỉ thẳng lên bậc thang. \"Thằng nhóc kia, thức thời thì ném thanh đao phát sáng đó xuống đây, bọn tao tha cho một mạng!\"\n\nLâm Phong dừng bước ở bậc thang trên cao, ánh mắt quét qua bốn kẻ trước mặt như nhìn bốn cái xác chết. Tận thế mới bùng phát chưa đầy mười lăm phút, đám cặn bã này đã nóng lòng lộ nguyên hình nhanh đến vậy.\n\n\"Tha cho ta một mạng?\" Lâm Phong bật cười khẽ, giọng điệu nhẹ bẫng như đang tán gẫu. \"Trùng hợp thật, ta lại đang định xin mượn đầu của các ngươi để thử độ sắc của đao.\"\n\n\"Mẹ kiếp, tìm chết!\" Gã mặt sẹo gầm lên, định lao tới thì thân ảnh trên cầu thang đã mờ đi.\n\nChỉ số Nhanh nhẹn 33 giúp Lâm Phong thu hẹp khoảng cách năm mét trong chớp mắt. Cổ tay khẽ lật — Vô Ảnh Trảm (Cấp 2) phát động ở cự ly gần!\n\nXuy! Xuy! Xuy!\n\nSáu luồng đao khí vô hình xé gió bắn ra theo hình quạt. Thanh tuýp sắt trên tay gã mặt sẹo bị cắt đứt làm đôi như bùn nhão, ngay sau đó lồng ngực gã toạc ra một vết chém sâu hoắm, máu tươi phun xối xả. Ba tên đàn em phía sau thậm chí còn chưa kịp hét lên thì đao khí xuyên giáp đã lần lượt xuyên thủng yết hầu từng tên một.\n\nTừ lúc xuất chiêu đến khi cả bốn thi thể đổ rạp xuống bậc thang, trước sau chưa đầy hai giây.\n\nLâm Phong vẩy nhẹ vết máu trên lưỡi đao, quay sang nhìn cô gái bên cạnh. Trong khoảnh khắc ánh mắt chạm nhau, đồng tử hắn khẽ co lại. Dưới lớp áo măng tô của cô gái, một luồng dao động linh khí màu xanh băng nhàn nhạt đang lặng lẽ lưu chuyển quanh ấn đường.\n\nKhí tức Hàn Băng Thánh Thể? Không ngờ ở cái chung cư nhỏ này lại gặp được Tô Thanh Nguyệt — nữ cường giả hệ Băng từng danh chấn Giang Thành kiếp trước!\n\nLâm Phong thu lại vẻ sắc lạnh, khóe miệng nhếch lên nụ cười trêu tức quen thuộc. Hắn tiện tay ném qua hai chai nước khoáng cùng ba gói lương khô lấy từ trong phòng lúc nãy.\n\n\"Cầm lấy đi, người đẹp. Tuy rằng trong tình cảnh này anh hùng cứu mỹ nhân rất dễ nảy sinh tình cảm, nhưng ta không rảnh làm bảo mẫu đâu.\" Lâm Phong tựa lưng vào lan can cầu thang, ánh mắt lướt qua gương mặt xinh đẹp của cô đầy thẳng thắn. \"Ta không lấy không đồ của người thường. Đổi lại chỗ lương thực này, nói cho ta biết tình hình tang thi từ tầng 10 xuống sảnh chính thế nào?\"\n\nTô Thanh Nguyệt sững người mất một giây trước sự chuyển đổi thái độ quá nhanh của chàng trai trẻ, nhưng cô lập tức hít sâu một hơi, thu lại con dao nhỏ và đón lấy túi đồ ăn.\n\n\"Cảm ơn anh. Tôi là Tô Thanh Nguyệt, ở phòng 1104.\" Giọng nói của cô trong trẻo, mạch lạc dù vừa trải qua sinh tử. \"Lúc nãy tôi vừa chạy từ tầng 9 lên đây. Cửa kính sảnh tầng 1 đã vỡ nát, có ít nhất ba mươi con tang thi tràn từ ngoài đường vào hành lang tầng trệt, nhưng lối dẫn xuống hầm gửi xe B1 vẫn đang đóng cửa cuốn.\"\n\n\"Thông tin rất chuẩn xác. Giao dịch sòng phẳng.\" Lâm Phong gật đầu hài lòng, cất bước đi xuống dưới, không quên ngoái đầu nháy mắt với cô một cái. \"Khóa chặt cửa phòng lại, đừng mở cho bất kỳ ai ngoài ta. Nếu còn sống qua đêm nay, biết đâu ngày mai chúng ta có thể hợp tác lâu dài.\"\n\nNhìn bóng lưng cao ráo, dứt khoát khuất dần sau khúc cua cầu thang, Tô Thanh Nguyệt ôm chặt túi đồ ăn trước ngực, đôi mắt đẹp khẽ gợn sóng. Giữa thế giới vừa sụp đổ điên cuồng này, sự bình tĩnh và phong thái bất cần của hắn lại mang đến cho cô một cảm giác an toàn kỳ lạ.\n\nTầng hầm đỗ xe B1 chìm trong bóng tối đặc quánh, đèn khẩn cấp chập chờn hắt ra thứ ánh sáng đỏ quạch ma mị. Mùi xăng dầu hòa quyện cùng mùi lưu huỳnh nồng nặc xộc thẳng vào mũi.\n\nNhờ chỉ số Tinh thần đạt mức 12, thị lực trong bóng tối của Lâm Phong nhạy bén hơn người thường rất nhiều. Hắn lặng lẽ luồn qua những dãy xe hơi đỗ ngổn ngang, tiến thẳng về góc sâu nhất gần trạm biến áp — nơi kiếp trước phải ba ngày sau mới bị một công hội lớn phát hiện, sau khi họ phải trả giá bằng mạng sống của hơn mười tinh anh.\n\nMa Diễm Hắc Báo (Boss Tinh Anh - Cấp 5).\n\nHiện tại tận thế mới bùng nổ chưa đầy nửa tiếng, con quái vật này vừa hoàn thành quá trình biến dị sơ khởi, khí tức chưa ổn định. Đây chính là thời cơ hoàn hảo nhất để hắn độc chiếm con mồi này.\n\nLâm Phong dừng chân ở khoảng trống giữa hai cột bê tông lớn, tay trái búng nhẹ một đồng xu kim loại về phía nắp ca-pô chiếc xe gần đó.\n\nKeng!\n\nTiếng kim loại vang lên thanh thúy giữa hầm xe tĩnh mịch.\n\nGào—!\n\nMột tiếng gầm trầm đục rung chuyển cả mặt sàn vang lên từ góc tối. Hơi nóng hầm hập ập tới, một bóng đen khổng lồ dài gần ba mét lao vọt ra, bộ lông đen tuyền cứng như kim châm, dọc sống lưng và bốn móng vuốt bùng cháy ngọn lửa màu tím quỷ dị.\n\n[Ma Diễm Hắc Báo (Boss Tinh Anh)]Cấp độ: 5 | Sinh mệnh: 8.500/8.500\nSức mạnh: 45 | Nhanh nhẹn: 52 | Thể chất: 40 | Tinh thần: 30\nKỹ năng: Ma Diễm Thiêu Đốt, Bóng Ma Tàng Hình, Trảo Xé Tử Thần.\n\nNgay khi vừa lộ diện, thân hình con báo đã chớp lóe, kích hoạt Bóng Ma Tàng Hình hòa tan vào bóng tối, chỉ để lại hai vệt sáng đỏ như máu lao thẳng về phía sau lưng Lâm Phong với tốc độ kinh hoàng.\n\nCảm giác nguy hiểm bùng lên sau gáy!\n\nLâm Phong không thèm ngoái đầu, mũi chân đạp mạnh xuống nền bê tông, thân hình lộn ngang sang bên cạnh như một con báo săn thực thụ.\n\nRầm!\n\nMặt sàn nơi hắn vừa đứng bị móng vuốt lửa tím cào nát thành năm rãnh sâu hoắm, bê tông vụn bắn tung tóe. Vừa đánh hụt, Ma Diễm Hắc Báo lập tức xoay người trên không, bốn chân bật mạnh tung ra chiêu Trảo Xé Tử Thần, mang theo luồng nhiệt sóng thiêu đốt ập thẳng xuống đỉnh đầu hắn.\n\n\"Tốc độ không tệ, đáng tiếc quỹ đạo quá đơn điệu.\"\n\nLâm Phong không lùi mà tiến, đôi mắt lóe lên hàn quang. Hắn không bắn tán loạn sáu luồng đao khí ra xa mà dồn ép toàn bộ năng lượng của Vô Ảnh Trảm (Cấp 2) ngưng tụ ngay trên lưỡi Chiến Đao Khởi Nguyên, chém ngược lên khớp chân sau đang lao tới của con báo!\n\nXoẹt!\n\nSáu luồng đao khí chồng khít tại một điểm, bùng nổ uy lực xuyên giáp cực hạn!\n\n[Trúng đòn chí mạng! Sát thương: -3.680! Hiệu ứng: Gãy xương chân sau, Xuất huyết nghiêm trọng!]\n\nTiếng gầm thảm thiết vang vọng khắp hầm xe. Một chân sau bị chém gần lìa khiến Ma Diễm Hắc Báo mất thăng bằng, thân hình khổng lồ văng mạnh đập bẹp dúm sườn một chiếc xe hơi gần đó. Lượng máu trên đầu nó lập tức tụt xuống chỉ còn 4.820/8.500, tốc độ di chuyển giảm mạnh hơn một nửa.\n\nCon quái vật điên cuồng gào rít, kích hoạt Ma Diễm Thiêu Đốt phun ra biển lửa tím bao trùm xung quanh để ngăn cản đối phương áp sát.\n\n\"Hết trò rồi thì nằm xuống đi.\"\n\nLâm Phong nhếch mép, thân hình lướt đi như một làn khói xanh vòng qua mép biển lửa. Vừa lúc thời gian hồi chiêu của Vô Ảnh Trảm vừa kết thúc, cổ tay hắn vung lên liên tiếp. Sáu luồng đao khí vô hình từ khoảng cách năm mét xé gió lao tới, găm thẳng vào vết thương hở và hốc mắt con quái vật.\n\n[Sát thương: -780!] [Sát thương: -815!] [Sát thương: -790!] [Sát thương: -840!] [Sát thương: -765!] [Sát thương: -850!]\n\nTổng cộng gần 5.000 sát thương bùng nổ trong nháy mắt quét sạch nốt thanh máu cuối cùng. Ma Diễm Hắc Báo rống lên một tiếng tuyệt vọng rồi ầm ầm đổ sập xuống đất, ngọn lửa tím trên người tắt ngấm.\n\n[Đinh! Chúc mừng! Bạn đã tiêu diệt Boss Tinh Anh: Ma Diễm Hắc Báo (Cấp 5)!][Đinh! Nhận được Kinh nghiệm: 5.000. Tinh Tệ: 500.][Đinh! Thăng cấp liên tiếp! Cấp 3 -> Cấp 4 -> Cấp 5! Điểm thuộc tính tự do +15. Điểm kỹ năng tự do +3.][Đinh! Đạt thành tựu: \"Người Đầu Tiên Tiêu Diệt Thủ Lĩnh Toàn Máy Chủ\"! Phần thưởng: Rương Thần Bí (Sử Thi) x1, Danh vọng +100. Bạn có muốn công khai danh tính trên thông báo toàn cầu không?]\n\n\"Ẩn danh.\" Lâm Phong đáp gọn lỏn. Súng bắn chim đầu đàn, lúc này chưa phải lúc để phô trương tên thật.\n\nNgay giây tiếp theo, một hồi chuông vàng hùng tráng vang vọng khắp bầu trời thành phố Giang Thành, truyền thẳng vào thức hải của hàng triệu người sống sót:\n\n[Thông Báo Toàn Máy Chủ: Chúc mừng người chơi \"Ẩn Danh\" đã lập kỷ lục tiêu diệt Boss Tinh Anh đầu tiên trên toàn cầu! Đặc thưởng Rương Thần Bí (Sử Thi) cùng 100 điểm Danh vọng!]\n\nGió lạnh trong hầm xe khẽ lùa qua. Tại nơi xác Ma Diễm Hắc Báo vừa tan biến, một chiếc rương gỗ khảm đồng tỏa ánh sáng xanh lam rực rỡ chậm rãi ngưng tụ.\n\nLâm Phong bước tới trước chiếc rương màu lam, khóe miệng không giấu nổi vẻ hưng phấn. Trong hành trang của hắn vừa có thêm một chiếc Rương Thần Bí (Sử Thi) từ thành tựu hệ thống, lại thêm chiếc Rương Boss Tinh Anh (Hiếm - Lam) ngay trước mắt này.\n\nLiếc nhìn đồng hồ thiên phú trong thức hải vừa nhảy về mốc 00:00, Lâm Phong đặt bàn tay lên nắp rương màu lam.\n\n\"Để xem qua hai lần tăng phúc biến dị, con Boss đầu tiên này có thể nhả ra thứ thần vật gì!\"\n\n[Đinh! Phát hiện Rương Boss Tinh Anh (Hiếm - Lam). Phát động Tăng Phúc Vạn Vật — Bội số x100!]\n\nQuang mang tím thẫm chói lòa lập tức bùng lên từ chiếc rương, nhuộm sáng cả một góc tầng hầm tối tăm.", "summary": "Lâm Phong quét sạch tang thi tầng 14, thăng lên Cấp 2 và tăng phúc thành công Áo Giáp Da Long Nhím Biến Dị (Hiếm). Trên cầu thang bộ, hắn tiêu diệt nhóm côn đồ cướp bóc và có cuộc chạm trán đầu tiên đầy ấn tượng với nữ giảng viên Tô Thanh Nguyệt (người mang khí tức Hàn Băng Thánh Thể), trao đổi lương thực lấy thông tin sòng phẳng. Xuống hầm xe B1, Lâm Phong đánh bại Boss Ẩn Ma Diễm Hắc Báo (Cấp 5), thăng lên Cấp 5, nhận Rương Thần Bí (Sử Thi) từ kỷ lục tiêu diệt Boss đầu tiên toàn máy chủ dưới danh nghĩa Ẩn Danh và kích hoạt Tăng Phúc Vạn Vật lên chiếc rương xanh lam của Boss.", "word_count": 3037, "updated_at": "2026-12-04 13:22:52"}, "3": {"number": 3, "title": "Chương 3: Tăng Phúc Kép Bùng Nổ, Ám Chiêu Vô Hình", "content": "Chương 3: Tăng Phúc Kép Bùng Nổ, Ám Chiêu Vô Hình\n\nÁnh sáng tím thẫm từ chiếc Rương Boss Tinh Anh (Sử Thi) lững lờ tan vào không khí ẩm thấp của hầm xe B1, để lại mùi ozone thoang thoảng hòa cùng mùi lưu huỳnh còn sót lại từ xác con Ma Diễm Hắc Báo.\n\nLâm Phong chưa vội đưa tay mở rương ngay. Hắn liếc nhìn góc hầm xe tối om một lượt, khóe tai khẽ động khi nghe thấy một tiếng cọ xát cực nhẹ tựa như đế giày chạm vào mặt đất phía sau dãy xe hơi phủ bạt cách đó chừng hai mươi mét.\n\nCó chuột nhắt trốn trong bóng tối sao?\n\nÁnh mắt Lâm Phong lạnh đi trong tích tắc, nhưng trên mặt hắn vẫn giữ nguyên vẻ thản nhiên như không hề hay biết. Dù sao lúc này đồng hồ hồi chiêu của Tăng Phúc Vạn Vật cũng đang đếm ngược từng giây, vừa vặn mượn khoảng thời gian này xử lý nốt bảng thuộc tính Cấp 5 trước đã.\n\n\"Phân phối 10 điểm thuộc tính vào Nhanh nhẹn, 5 điểm vào Sức mạnh. Dùng 1 điểm kỹ năng đẩy Vô Ảnh Trảm lên Cấp 3.\"\n\nMột dòng nhiệt lưu ấm áp lập tức dâng lên từ đan điền, càn quét khắp kinh mạch và từng thớ cơ bắp. Cảm giác nhẹ bẫng, linh hoạt đến cực điểm khiến giác quan của Lâm Phong bén nhọn thêm một bậc.\n\n[Bảng Thuộc Tính Cập Nhật]\nTên: Lâm Phong | Cấp độ: 5 (120/1.000 EXP)\nSức mạnh: 20 | Nhanh nhẹn: 38 (+5 từ trang bị = 43) | Thể chất: 15 | Tinh thần: 12\nSinh mệnh: 410/410 | Tinh lực: 150/150\nKỹ năng: Vô Ảnh Trảm (Sử Thi - Cấp 3): Bắn ra 7 luồng đao khí vô hình, gây 420% sát thương vật lý, xuyên giáp 35%, hồi chiêu giảm 1 giây.\n\n\"Nhanh nhẹn chạm mốc 43, chỉ kém con Ma Diễm Hắc Báo lúc nãy vài điểm thôi.\" Lâm Phong hài lòng thu bảng hệ thống lại, tiện tay bóc 3 viên Tinh Thể Phổ Thông từ trong hành trang ném thẳng vào miệng nuốt gọn. Năng lượng thuần khiết nhanh chóng tan chảy, gia tăng thêm cho hắn một chút nội tình cơ bản.\n\nNgay lúc đó, hắn mới đặt tay lên nắp chiếc Rương Boss Tinh Anh (Sử Thi) màu tím rực rỡ trước mặt.\n\n\"Mở rương!\"\n\nLạch cạch. Nắp rương bật tung, một cột quang mang tím sẫm xen lẫn vài tia chớp bạc vọt lên cao nửa thước.\n\n[Chúc mừng! Mở Rương Boss Tinh Anh (Sử Thi - Tím), nhận được: Tinh Tệ x1.200, Tinh Thể Thuộc Tính Trung Cấp x3, Chiến Ngoa Ảnh Báo (Sử Thi - Tím), Sách Kỹ Năng: Lôi Bộ Sơ Khởi (Hiếm - Lam)!]\n\nNhìn bốn món chiến lợi phẩm lấp lánh ánh sáng trước mặt, khóe miệng Lâm Phong nhếch lên thành một đường cong đầy khoái trá. Boss đầu tiên toàn máy chủ quả nhiên hào phóng đến mức khiến người ta phát nghiện!\n\nHắn cất 1.200 Tinh Tệ và 3 viên Tinh Thể Trung Cấp vào hành trang, vỗ cuốn sách kỹ năng *Lôi Bộ Sơ Khởi* vào trán để học lấy một môn thân pháp tăng tốc độ di chuyển tức thời, rồi cầm lấy đôi *Chiến Ngoa Ảnh Báo (Sử Thi - Tím)* lên ngắm nghía.\n\nĐôi chiến ngoa làm từ da báo đen tuyền, đường viền thêu chỉ bạc ẩn hiện tia lửa tím, chỉ nhìn thuộc tính cơ bản đã thấy cực phẩm:\n\n[Chiến Ngoa Ảnh Báo (Sử Thi - Tím): Phòng thủ +65, Nhanh nhẹn +18, Tốc độ di chuyển +25%. Hiệu ứng bị động: Bước Chân Im Lặng (giảm 80% tiếng động khi di chuyển trong bóng tối).]\n\n\"Thứ này mà đem đi tăng phúc lần hai thì sẽ biến thái tới cỡ nào đây?\"\n\nVừa đúng lúc đồng hồ hồi chiêu của thiên phú nhảy về `00:00`, Lâm Phong không chút do dự kích hoạt Tăng Phúc Vạn Vật lên thẳng đôi chiến ngoa màu tím trong tay!\n\n[Đinh! Phát hiện Chiến Ngoa Ảnh Báo (Sử Thi - Tím). Kích hoạt Tăng Phúc Vạn Vật — Bội số x100!]\n\nOanh—!\n\nMột luồng kim quang chói lòa pha lẫn sắc cam rực rỡ bùng phát dữ dội, ép luồng khí lạnh trong hầm xe tản ra bốn phía. Từng đường vân cổ xưa màu vàng cam chậm rãi khắc sâu lên thân giày, khiến đôi chiến ngoa dường như thoát thai hoán cốt thành một kiện thần vật thực thụ!\n\n[Tăng phúc 100 lần thành công! Chiến Ngoa Ảnh Báo (Sử Thi - Tím) biến dị vượt cấp, tiến hóa thành: Thần Hành Ảnh Ngoa (Truyền Thuyết - Cam)!]\n[Thuộc tính: Phòng thủ +140, Nhanh nhẹn +35, Sức mạnh +15, Tốc độ di chuyển +50%.]\n[Hiệu ứng cố định — Bước Chân Vô Thanh: Triệt tiêu hoàn toàn âm thanh và dấu vết di chuyển trong bóng tối.]\n[Hiệu ứng kích hoạt — Ảnh Thuấn (Hồi chiêu 30 giây): Lập tức dịch chuyển tức thời trong phạm vi 15 mét về hướng chỉ định.]\n\nPhẩm chất Truyền Thuyết màu cam! Mới chưa đầy một giờ đồng hồ sau khi tận thế giáng lâm, trên người Lâm Phong đã xuất hiện món trang bị cấp Truyền Thuyết đầu tiên!\n\nHắn xỏ ngay đôi Thần Hành Ảnh Ngoa vào chân. Cảm giác nhẹ bẫng như không trọng lượng khiến tổng chỉ số Nhanh nhẹn của hắn nhảy vọt một mạch lên mức **78 điểm** — con số mà ngay cả cường giả Cấp 15 đời trước cũng phải ngước nhìn!\n\nNhưng đúng vào khoảnh khắc ánh sáng màu cam vừa thu liễm, phía sau lưng Lâm Phong, sát khí lạnh lẽo bất ngờ bùng nổ!\n\nMột bóng người gầy gò mặc áo bảo vệ xám xịt từ sau dãy xe phủ bạt phóng vọt ra như một con rắn độc. Trên tay gã lăm lăm một con dao găm răng cưa tỏa ánh lục lờ mờ, mũi dao nhắm thẳng vào giữa gáy Lâm Phong đâm tới!\n\n\"Thằng nhóc, đồ Truyền Thuyết đó không phải thứ mày giữ nổi đâu! Chết đi!\"\n\nKẻ ẩn nấp rốt cuộc đã không nhịn nổi lòng tham trước ánh sáng màu cam rực rỡ kia. Gã vốn là bảo vệ ca đêm của tòa nhà, ngay khi tận thế bùng nổ đã thức tỉnh thiên phú cấp Tinh Anh *Ẩn Nấp Bóng Tối*, trốn chui trốn lủi dưới hầm xe và tận mắt chứng kiến Lâm Phong đơn độc chém chết Boss rồi mở ra trang bị Truyền Thuyết.\n\nKhoảng cách chỉ còn chưa đầy hai mét. Trong mắt tên bảo vệ đã hiện lên nụ cười vặn vẹo đắc thắng — ở cự ly này, dù phản xạ có nhanh đến đâu cũng tuyệt đối không kịp né!\n\nThế nhưng, ngay trước khi mũi dao kịp chạm vào cổ áo Lâm Phong, thân ảnh thanh niên phía trước bỗng nhiên tan biến tại chỗ như một làn khói!\n\n[Ảnh Thuấn — Kích hoạt!]\n\nTên bảo vệ đâm trượt vào khoảng không, theo quán tính lao chúi về phía trước. Gã còn chưa kịp hoàn hồn thì một thanh chiến đao lạnh buốt đã gác gọn gàng lên động mạch cổ gã từ phía sau.\n\n\"Chậc, tốc độ ra tay chậm như rùa bò thế này mà cũng dám học đòi làm sát thủ?\" Giọng nói lười biếng pha chút trêu chọc của Lâm Phong vang lên ngay sát bên tai gã. \"Ta đứng yên cho ngươi ngắm suốt năm phút, cứ tưởng ngươi phải nghĩ ra chiêu gì cao siêu lắm chứ.\"\n\n\"Đừng... đừng giết tôi!\" Tên bảo vệ run lẩy bẩy, con dao trên tay rơi xuống sàn bê tông kêu *keng* một tiếng. \"Tôi... tôi là bảo vệ tòa nhà, tôi biết rất nhiều kho vật tư và lối đi bí mật! Chỉ cần anh tha mạng, tôi nguyện làm trâu làm ngựa...\"\n\nVừa dứt lời, bàn tay trái giấu sau vạt áo của gã khẽ co lại, chuẩn bị ném ra một nắm bột phấn màu xám giấu sẵn trong túi quần!\n\nXuy!\n\nÁnh đao lóe lên nhanh hơn cả suy nghĩ. Cánh tay trái của tên bảo vệ cùng cái đầu gã gần như đồng thời lìa khỏi thân, máu tươi phun xối xả lên thân chiếc xe phủ bạt bên cạnh.\n\n\"Diễn xuất tệ quá, lần sau nhớ tập thêm ở dưới địa ngục.\" Lâm Phong vẩy nhẹ vết máu trên lưỡi Chiến Đao Khởi Nguyên, ánh mắt lạnh nhạt. Đối với kẻ đã động sát tâm, lưu lại nửa hơi thở đều là bất kính với kinh nghiệm xương máu kiếp trước.\n\nHắn cúi xuống lục soát thi thể gã bảo vệ. Ngoài hơn ba mươi Tinh Tệ, trong túi áo gã còn rơi ra một lọ thủy tinh nhỏ chứa thứ dung dịch đục ngàu cùng một cuộn giấy da ghi chú rách nát của hệ thống:\n\n[Mê Tâm Thảo Dịch (Phổ Thông - Trắng): Pha vào nước hoặc thức ăn để gây choáng váng nhẹ, làm suy giảm ý chí phản kháng của mục tiêu trong 10 phút.]\n\nLâm Phong cầm lọ thủy tinh lên soi dưới ánh đèn khẩn cấp đỏ quạch, đôi mắt bỗng nhiên sáng rực.\n\nHắn chợt nhớ tới Tô Thanh Nguyệt — nữ giảng viên đang cố thủ ở phòng 1104 phía trên.\n\nKiếp trước, Tô Thanh Nguyệt là một trong những nữ cường giả hệ Băng nổi danh nhất Giang Thành, tính cách cực kỳ thông minh, kiêu hãnh và cảnh giác cao độ. Ở mạt thế, hợp tác với một đồng minh tiềm năng như cô đương nhiên rất có lợi, nhưng đặt trọn niềm tin vào một người không có gì ràng buộc lại là điều ngu xuẩn nhất.\n\n\"Nếu dùng Tăng Phúc Vạn Vật lên thứ này...\"\n\nTâm niệm vừa động, Lâm Phong lập tức mở nắp một bình *Sinh Mệnh Dược Dịch Cao Cấp* trong hành trang, nhỏ vài giọt *Mê Tâm Thảo Dịch* vào bên trong rồi kích hoạt thiên phú!\n\n[Đinh! Phát hiện hỗn hợp đặc thù: Sinh Mệnh Dược Dịch Cao Cấp + Mê Tâm Thảo Dịch. Kích hoạt Tăng Phúc Vạn Vật — Bội số x100!]\n\nQuang mang vàng kim dịu nhẹ bao phủ lấy chiếc lọ thủy tinh. Dung dịch bên trong nhanh chóng chuyển thành màu xanh lam trong suốt, tỏa ra hương bạc hà thanh mát dễ chịu hoàn toàn không chút tạp chất.\n\n[Tăng phúc thành công! Biến dị thành công: Băng Tâm Dược Dịch (Hiếm - Lam - Đặc Thù)!]\n[Hiệu quả bề ngoài: Hồi phục tức thì 80% Sinh mệnh, thanh lọc kinh mạch, hỗ trợ xoa dịu và thức tỉnh thể chất hệ Băng.]\n[Hiệu ứng ẩn — Vô Thức Đồng Hóa (Không thể phát hiện bằng giám định cấp thấp): Không làm tổn hại trí tuệ, ký ức hay khả năng tư duy độc lập của mục tiêu; nhưng sẽ âm thầm gieo một ấn ký tâm lý khiến đối phương theo bản năng cảm thấy lời nói và đề nghị của người điều chế hợp lý, đáng tin cậy hơn theo thời gian.]\n\nLâm Phong lắc nhẹ lọ dược dịch xanh lam trong tay, khóe môi khẽ nhếch lên một nụ cười đầy hài lòng.\n\nKhông biến người ta thành con rối vô tri mất hết bản sắc, mà chỉ nhẹ nhàng bẻ lái nhận thức ở tầng vô thức — vừa giữ được trọn vẹn sự sắc sảo, năng lực chiến đấu của một nữ cường giả tương lai, vừa đảm bảo quân cờ này mãi mãi nằm trong tầm kiểm soát của mình!\n\nHắn cất kỹ lọ *Băng Tâm Dược Dịch* vào ngăn riêng trong ba lô, hấp thu nốt 3 viên *Tinh Thể Thuộc Tính Trung Cấp* lấy từ rương Boss (+3 điểm toàn thuộc tính cơ bản), rồi sải bước tiến về phía cửa cuốn dẫn lên sảnh tầng 1.\n\n***\n\nMười phút sau, sảnh chính tầng 1 chung cư Thanh Vân.\n\nCánh cửa kính cường lực đã vỡ tan tành, gió đêm mang theo mùi máu tanh từ ngoài đường lớn thổi lùa vào bên trong. Hơn ba mươi con tang thi đang lững thững lang thang khắp đại sảnh, thấy bóng người xuất hiện liền đồng loạt gào rít lao tới.\n\n\"Vừa hay thử xem uy lực của Cấp 5 cùng Thần Hành Ảnh Ngoa ra sao.\"\n\nThân hình Lâm Phong chợt lóe, đôi chiến ngoa màu cam dưới chân hầu như không phát ra một tiếng động nào. Hắn lướt đi giữa bầy tang thi như một bóng ma màu đen, mỗi bước chân xẹt qua đều kéo theo tàn ảnh mơ hồ.\n\nVô Ảnh Trảm (Cấp 3)!\n\nBảy luồng đao khí vô hình nối đuôi nhau quét ngang như lưỡi hái tử thần. Đầu tang thi bay lên rợp trời, máu đen còn chưa kịp rơi xuống nền gạch hoa thì Lâm Phong đã xoay người áp sát đám phía sau. Chỉ chưa đầy ba phút đồng hồ, toàn bộ hơn ba mươi con tang thi ở tầng trệt đã bị dọn sạch sành sanh không sót một mống.\n\nHắn tiện tay kéo cánh cửa sắt cuốn ở sảnh xuống khóa tạm lại, sau đó mới ung dung bước lên cầu thang bộ hướng về tầng 11.\n\n*Cốc, cốc, cốc.*\n\nBa tiếng gõ cửa nhịp nhàng vang lên trước căn hộ 1104.\n\nBên trong im lặng mất vài giây, sau đó cánh cửa hé mở một khe nhỏ vừa đủ nhìn ra ngoài. Khi nhận ra gương mặt quen thuộc của Lâm Phong dưới ánh đèn pin mờ ảo, đôi mắt phượng của Tô Thanh Nguyệt khẽ giãn ra, cô vội vàng tháo dây xích khóa cửa mời hắn vào trong.\n\n\"Anh trở về an toàn rồi.\" Tô Thanh Nguyệt khẽ thở phào, giọng nói vẫn giữ nét điềm tĩnh nhưng ánh mắt lại vô thức liếc xuống thanh chiến đao sạch bóng không một giọt máu cùng đôi chiến ngoa tỏa ra khí tức bức người dưới chân hắn. Cô nhận ra chỉ sau chưa đầy một tiếng, áp lực trên người chàng trai trẻ này đã mạnh hơn lúc nãy gấp nhiều lần.\n\n\"Mấy con chuột nhắt dưới hầm xe và ngoài sảnh đều dọn sạch rồi.\" Lâm Phong bước vào phòng khách, tiện tay đặt ba lô xuống bàn trà rồi nhìn thẳng vào ấn đường hơi tái của cô. \"Xem ra thể chất của cô bắt đầu phản ứng với linh khí tận thế rồi nhỉ? Khí tức Hàn Băng trong kinh mạch đang xung đột, nếu không ổn định sớm thì nửa đêm nay cô sẽ phát sốt cao mà ngất lịm đi đấy.\"\n\nTô Thanh Nguyệt hơi giật mình, bàn tay giấu trong tay áo măng tô siết nhẹ lại. Quả thật từ lúc nãy tới giờ, lồng ngực cô luôn có cảm giác lạnh buốt như kim châm, hô hấp ngày càng nặng nề, chỉ là cô cố cắn răng chịu đựng không để lộ ra ngoài. Hắn vậy mà chỉ nhìn thoáng qua đã đoán trúng phóc!\n\n\"Đây là một cuộc giao dịch mới.\" Lâm Phong lấy ra lọ *Băng Tâm Dược Dịch* màu xanh lam mát mắt đặt lên mặt bàn. \"Chai dược dịch này có thể giúp cô ổn định kinh mạch và hồi phục toàn bộ trạng thái. Đổi lại, từ ngày mai cô đi cùng đội của tôi, chiến lợi phẩm chia theo công sức. Thế nào?\"\n\nTô Thanh Nguyệt nhìn chằm chằm vào lọ thủy tinh tỏa ra hương bạc hà thanh khiết trên bàn. Trong đầu cô thoáng qua một tia cảnh giác bản năng của người trưởng thành, nhưng mùi hương dịu nhẹ từ chai thuốc dường như xoa dịu ngay cơn buốt giá đang hành hạ kinh mạch cô.\n\n\"Tôi đồng ý.\" Cô khẽ gật đầu, đưa tay cầm lấy lọ dược dịch, mở nắp kiểm tra kỹ một lượt thấy hoàn toàn tinh khiết không chút vẩn đục mới ngửa đầu uống cạn.\n\nDòng chất lỏng mát lạnh vừa trôi xuống cổ họng liền hóa thành luồng linh khí ấm áp lan tỏa khắp tứ chi bách hài. Cơn đau buốt trong đan điền lập tức tan biến, thay vào đó là cảm giác khoan khoái nhẹ nhõm chưa từng có.\n\n\"Hiệu quả thật kinh người... Cảm ơn anh.\" Tô Thanh Nguyệt thở ra một hơi nhẹ nhõm, hai má vốn tái nhợt dần lấy lại sắc hồng hào.\n\nLâm Phong mỉm cười, không vội quay đi ngay mà ngồi xuống mép ghế sofa đối diện, hai tay đan vào nhau đặt trên gối. Đã đến lúc kiểm nghiệm tác dụng thực sự của thứ hàng biến dị kia.\n\n\"Cô giáo Tô này,\" Lâm Phong cất giọng bình thản, ngữ điệu tự nhiên như đang bàn một chuyện hiển nhiên, \"khu vực chung cư Thanh Vân này nhìn bề ngoài có vẻ yên ắng, nhưng thực chất bên ngoài đường lớn đang có rất nhiều quái vật nguy hiểm tụ tập lại. Căn hộ 1104 này nằm ở tầng 11, cửa gỗ lại chỉ có một lớp khóa mỏng, một mình cô ở đây cực kỳ dễ bị tập kích vào nửa đêm. Tốt nhất là cô dọn lên ở cùng tầng, hoặc chuyển hẳn sang ở cùng căn hộ với tôi để tiện bảo vệ và hỗ trợ lẫn nhau.\"\n\nLời vừa thốt ra, ngay cả Lâm Phong cũng âm thầm quan sát từng biến hóa nhỏ nhất trên gương mặt đối phương.\n\nNếu là Tô Thanh Nguyệt của mười phút trước, trước một lời đề nghị thẳng thừng như vậy từ một người đàn ông xa lạ mới quen chưa đầy một ngày, phản ứng chắc chắn là từ chối dứt khoát hoặc nghi ngờ hắn có ý đồ bất chính.\n\nQuả nhiên, Tô Thanh Nguyệt hơi khựng lại. Đôi mày thanh tú của cô khẽ nhíu, trong đầu vẫn giữ nguyên sự tỉnh táo và khả năng phân tích sắc bén vốn có: *Ở chung căn hộ với một người đàn ông xa lạ sao? Như vậy có quá mạo hiểm và bất tiện không?*\n\nThế nhưng, ngay khoảnh khắc ý nghĩ phản đối vừa manh nha, ấn ký vô hình của *Băng Tâm Dược Dịch* sâu trong thức hải cô khẽ rung lên một nhịp không thể nhận biết.\n\nTư duy của cô vẫn hoàn toàn logic, nhưng góc nhìn lại bất giác nghiêng hẳn về phía lập luận của hắn:\n\n*Khoan đã... ngoài kia tầng 1 kính đã vỡ hết, vừa rồi mình mới suýt chết dưới tay bốn tên côn đồ ở cầu thang. Nếu đêm nay có quái vật leo tường hoặc kẻ xấu khác phá khóa vào thì sao? Mình ở một mình chắc chắn không chống nổi. Còn Lâm Phong... nãy giờ hắn cứu mình, giao dịch sòng phẳng, thực lực lại mạnh đến mức giết sạch tang thi ngoài sảnh trong nháy mắt. Nếu hắn thực sự muốn làm hại mình thì lúc nãy chẳng cần tốn chai dược dịch quý giá này làm gì cả. Xét về mọi mặt sinh tồn, dọn sang ở cùng hắn đúng là lựa chọn hợp lý và an toàn nhất lúc này...*\n\nChỉ sau vài giây suy nghĩ, ánh mắt cảnh giác của Tô Thanh Nguyệt dần dịu xuống. Cô nhìn Lâm Phong, khẽ gật đầu với vẻ hoàn toàn tự nguyện và lý trí:\n\n\"Anh nói rất đúng. Hiện tại mạng sống là quan trọng nhất, một mình tôi ở đây quả thực quá nguy hiểm. Cho tôi năm phút thu dọn ít đồ dùng cá nhân, rồi tôi chuyển lên ở cùng anh.\"\n\nNghe câu trả lời chắc nịch ấy, Lâm Phong khẽ nhếch môi, ánh mắt lướt qua vóc dáng mảnh mai của người phụ nữ đối diện đang quay lưng vào phòng ngủ thu xếp hành lý.\n\nKhông hề mất đi sự thông minh, không hề trở thành kẻ ngốc mù quáng — cô ta thực sự tự thuyết phục chính mình rằng mọi sắp đặt của hắn đều là hợp lý nhất.\n\n\"Từ từ thu dọn đi, bên ngoài ta có thể chờ.\" Lâm Phong tựa lưng vào ghế sofa, thầm bật cười trong lòng.\n\nĐêm đầu tiên của kỷ nguyên mạt thế chỉ mới trôi qua chưa đầy hai tiếng, nhưng quân cờ quan trọng nhất ở Giang Thành đã lặng lẽ bước vào bàn cờ của hắn rồi.", "summary": "Lâm Phong phân phối điểm thưởng Cấp 5, nâng Vô Ảnh Trảm lên Cấp 3, mở Rương Boss Tinh Anh (Sử Thi) và kích hoạt Tăng Phúc Kép ép Chiến Ngoa Ảnh Báo lên phẩm chất Truyền Thuyết (Cam) thành Thần Hành Ảnh Ngoa. Hắn dễ dàng phản sát kẻ ẩn nấp đánh lén trong hầm xe B1, thu được Mê Tâm Thảo Dịch và dùng thiên phú biến dị nó cùng Sinh Mệnh Dược Dịch thành Băng Tâm Dược Dịch mang hiệu ứng ẩn điều hướng nhận thức vô thức. Sau khi dọn sạch tang thi sảnh tầng 1, Lâm Phong mang chai thuốc lên phòng 1104 trao đổi để Tô Thanh Nguyệt uống, rồi thành công thăm dò khiến cô tự thấy việc dọn đến ở cùng hắn là lựa chọn hợp lý và đồng ý chuyển sang.", "word_count": 3430, "updated_at": "2026-12-04 22:03:03"}}}};</script>
+  <script>
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+const DEFAULT_PREFS = {
+  theme: 'dark',
+  font: "'Merriweather', Georgia, serif",
+  fontSize: 19,
+  lineHeight: 1.85,
+  width: 820,
+  indent: false,
+};
+
+const state = {
+  prefs: { ...DEFAULT_PREFS },
+  novels: [],
+  currentNovel: null, // { meta, chapters, wiki }
+  currentChapter: null,
+  focusMode: false,
+  scrollTimer: null,
+};
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getActiveGistId() {
+  return (localStorage.getItem('nr_gist_id') || window.__REMOTE_GIST_ID__ || '').trim();
+}
+
+function setCloudStatusPill(text) {
+  const pill = $('#cloud-status-pill');
+  if (!pill) return;
+  if (!text) {
+    pill.classList.add('hidden');
+    return;
+  }
+  pill.textContent = text;
+  pill.classList.remove('hidden');
+}
+
+function initCachedBundleIfNewer() {
+  if (!window.__NOVEL_BUNDLE__) return;
+  try {
+    const cached = JSON.parse(localStorage.getItem('nr_cached_bundle') || 'null');
+    if (cached && cached.novels && (!window.__NOVEL_BUNDLE__.generated_at || (cached.generated_at || '') >= window.__NOVEL_BUNDLE__.generated_at)) {
+      window.__NOVEL_BUNDLE__ = cached;
+    }
+  } catch {}
+}
+
+async function pullFromRemoteGist(gistId, silent = false) {
+  const gid = (gistId || getActiveGistId()).trim();
+  if (!gid) return false;
+  if (!silent) setCloudStatusPill('☁️ Đang đồng bộ...');
+  try {
+    const resp = await fetch(`https://api.github.com/gists/${encodeURIComponent(gid)}?t=${Date.now()}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store',
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const gist = await resp.json();
+    const raw = gist?.files?.['novels.json']?.content;
+    if (!raw) throw new Error('Không tìm thấy novels.json trong Gist');
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.novels)) throw new Error('Dữ liệu Gist không hợp lệ');
+    window.__NOVEL_BUNDLE__ = parsed;
+    localStorage.setItem('nr_cached_bundle', raw);
+    setCloudStatusPill(`☁️ Cloud: ${parsed.generated_at || 'OK'}`);
+    return true;
+  } catch (err) {
+    if (!silent) setCloudStatusPill('☁️ Offline (dùng bản lưu)');
+    return false;
+  }
+}
+
+async function apiGet(url) {
+  const bundle = window.__NOVEL_BUNDLE__;
+  if (bundle) {
+    if (url === '/api/novels') return bundle.novels || [];
+    const chapMatch = url.match(/^\/api\/novels\/([^/]+)\/chapters\/(\d+)$/);
+    if (chapMatch) {
+      const chap = bundle.chapters?.[chapMatch[1]]?.[chapMatch[2]];
+      if (!chap) throw new Error('Chapter not found');
+      return chap;
+    }
+    const novelMatch = url.match(/^\/api\/novels\/([^/]+)$/);
+    if (novelMatch) {
+      const detail = bundle.details?.[novelMatch[1]];
+      if (!detail) throw new Error('Novel not found');
+      return detail;
+    }
+  }
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  return resp.json();
+}
+
+// ---------------- Preferences ----------------
+
+function loadPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('nr_prefs') || 'null');
+    if (saved) state.prefs = { ...DEFAULT_PREFS, ...saved };
+  } catch {}
+  applyPrefs();
+}
+
+function savePrefs() {
+  localStorage.setItem('nr_prefs', JSON.stringify(state.prefs));
+  applyPrefs();
+}
+
+function applyPrefs() {
+  const p = state.prefs;
+  document.body.dataset.theme = p.theme;
+  const prose = $('#chap-prose');
+  if (prose) {
+    prose.style.fontFamily = p.font;
+    prose.style.fontSize = `${p.fontSize}px`;
+    prose.style.lineHeight = String(p.lineHeight);
+    prose.style.setProperty('--para-indent', p.indent ? '1.8em' : '0em');
+  }
+  const canvas = $('#reader-canvas');
+  if (canvas) canvas.style.maxWidth = `${p.width}px`;
+
+  if ($('#opt-font')) $('#opt-font').value = p.font;
+  if ($('#lbl-font-size')) $('#lbl-font-size').textContent = `${p.fontSize}px`;
+  if ($('#opt-line-height')) $('#opt-line-height').value = String(p.lineHeight);
+  if ($('#lbl-line-height')) $('#lbl-line-height').textContent = String(p.lineHeight);
+  if ($('#opt-indent')) $('#opt-indent').checked = !!p.indent;
+}
+
+// ---------------- Progress Bookmark ----------------
+
+function getBookmark(novelId) {
+  try {
+    return JSON.parse(localStorage.getItem(`nr_progress_${novelId}`) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function saveBookmark(novelId, chapNum, scrollY = 0) {
+  if (!novelId || !chapNum) return;
+  localStorage.setItem(
+    `nr_progress_${novelId}`,
+    JSON.stringify({ chapter: chapNum, scrollY, updatedAt: Date.now() })
+  );
+}
+
+// ---------------- Library View ----------------
+
+async function loadLibrary() {
+  state.novels = await apiGet('/api/novels');
+  const grid = $('#library-grid');
+  if (!state.novels.length) {
+    grid.innerHTML = `
+      <div class="theme-surface border rounded-2xl p-8 text-center">
+        <div class="text-2xl mb-2">📚</div>
+        <div class="font-semibold mb-1">Chưa có bộ truyện nào</div>
+        <div class="text-xs theme-muted">Hãy tạo truyện trong NovelForge để bắt đầu đọc tại đây.</div>
+      </div>`;
+    return;
+  }
+
+  grid.innerHTML = state.novels
+    .map((n) => {
+      const bm = getBookmark(n.id);
+      const resumeChap = bm?.chapter || n.first_chapter || 1;
+      const btnLabel = bm?.chapter
+        ? `📖 Đọc tiếp (Chương ${bm.chapter})`
+        : `📖 Bắt đầu đọc (Chương ${resumeChap})`;
+      return `
+      <div class="theme-surface border rounded-2xl p-5 space-y-3 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="space-y-1 min-w-0 flex-1">
+            <h2 class="text-lg font-bold leading-snug">${escHtml(n.title)}</h2>
+            <div class="flex flex-wrap items-center gap-2 text-xs theme-muted">
+              ${n.genre ? `<span class="px-2 py-0.5 rounded-full border" style="border-color: var(--border);">${escHtml(n.genre)}</span>` : ''}
+              <span>${n.chapter_count} chương</span>
+              <span>•</span>
+              <span>${(n.total_words || 0).toLocaleString('vi-VN')} chữ</span>
+            </div>
+          </div>
+          <button class="btn-open-novel px-4 py-2 rounded-xl text-xs font-semibold text-white shrink-0 transition hover:opacity-90" data-novel-id="${escHtml(n.id)}" data-chap="${resumeChap}" style="background: var(--accent);">
+            ${btnLabel}
+          </button>
+        </div>
+        ${n.synopsis ? `<p class="text-xs leading-relaxed theme-muted line-clamp-3">${escHtml(n.synopsis)}</p>` : ''}
+      </div>`;
+    })
+    .join('');
+}
+
+// ---------------- Reader View ----------------
+
+async function openNovel(novelId, targetChap = null) {
+  const detail = await apiGet(`/api/novels/${novelId}`);
+  state.currentNovel = detail;
+
+  $('#view-library').classList.add('hidden');
+  $('#view-reader').classList.remove('hidden');
+  $('#reader-novel-title').textContent = detail.meta.title || '';
+
+  const chaps = detail.chapters || [];
+  const select = $('#reader-chap-select');
+  select.innerHTML = chaps
+    .map((c) => `<option value="${c.number}">${escHtml(c.title || `Chương ${c.number}`)}</option>`)
+    .join('');
+
+  const bm = getBookmark(novelId);
+  const chapNum = targetChap || bm?.chapter || chaps[0]?.number || 1;
+  const restoreScroll = bm && bm.chapter === chapNum ? bm.scrollY || 0 : 0;
+  await loadChapter(chapNum, restoreScroll);
+}
+
+function formatProseHtml(rawText) {
+  const text = (rawText || '').replace(/\r\n/g, '\n').trim();
+  if (!text) {
+    return `<p class="theme-muted italic text-center py-10">(Chương này chưa có nội dung.)</p>`;
+  }
+
+  const lines = text.split('\n');
+  const htmlParts = [];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^[-*_]{3,}$/.test(line)) {
+      htmlParts.push('<hr class="scene-sep" />');
+      continue;
+    }
+    let safe = escHtml(line)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+?)\*/g, '<em>$1</em>');
+
+    const isSystem =
+      (line.startsWith('【') && line.endsWith('】')) ||
+      (line.startsWith('[') && line.endsWith(']'));
+    htmlParts.push(`<p class="${isSystem ? 'sys-line' : ''}">${safe}</p>`);
+  }
+  return htmlParts.join('\n');
+}
+
+async function loadChapter(number, restoreScrollY = 0) {
+  if (!state.currentNovel) return;
+  const novelId = state.currentNovel.meta.id;
+  const chap = await apiGet(`/api/novels/${novelId}/chapters/${number}`);
+  state.currentChapter = chap;
+
+  $('#reader-chap-select').value = String(chap.number);
+  $('#chap-heading').textContent = chap.title || `Chương ${chap.number}`;
+  const mins = Math.max(1, Math.round((chap.word_count || 0) / 230));
+  $('#chap-meta-top').innerHTML = `
+    <span>Chương ${chap.number}</span>
+    <span>•</span>
+    <span>${(chap.word_count || 0).toLocaleString('vi-VN')} chữ</span>
+    <span>•</span>
+    <span>~${mins} phút đọc</span>
+  `;
+
+  $('#chap-prose').innerHTML = formatProseHtml(chap.content);
+  updateNavButtons();
+  renderTocList();
+
+  window.scrollTo({ top: restoreScrollY, behavior: 'instant' });
+  saveBookmark(novelId, chap.number, restoreScrollY);
+  updateScrollProgress();
+}
+
+function getAdjacentChapters() {
+  const chaps = state.currentNovel?.chapters || [];
+  const idx = chaps.findIndex((c) => c.number === state.currentChapter?.number);
+  return {
+    prev: idx > 0 ? chaps[idx - 1].number : null,
+    next: idx >= 0 && idx < chaps.length - 1 ? chaps[idx + 1].number : null,
+  };
+}
+
+function updateNavButtons() {
+  const { prev, next } = getAdjacentChapters();
+  $$('.btn-prev-chap').forEach((b) => (b.disabled = prev === null));
+  $$('.btn-next-chap').forEach((b) => (b.disabled = next === null));
+}
+
+function renderTocList() {
+  const q = ($('#toc-search')?.value || '').trim().toLowerCase();
+  const chaps = (state.currentNovel?.chapters || []).filter(
+    (c) => !q || (c.title || '').toLowerCase().includes(q) || String(c.number).includes(q)
+  );
+  const curNum = state.currentChapter?.number;
+  $('#toc-list').innerHTML = chaps
+    .map((c) => {
+      const active = c.number === curNum;
+      return `
+      <button class="toc-item w-full text-left px-3 py-2 rounded-xl border text-xs transition ${
+        active ? 'font-bold' : 'theme-btn'
+      }" data-chap="${c.number}" style="${
+        active ? 'background: var(--accent); color: #fff; border-color: var(--accent);' : ''
+      }">
+        <div class="truncate">${escHtml(c.title || `Chương ${c.number}`)}</div>
+        <div class="text-[10px] ${active ? 'opacity-85' : 'theme-muted'} mt-0.5">${(c.word_count || 0).toLocaleString('vi-VN')} chữ</div>
+      </button>`;
+    })
+    .join('');
+}
+
+function renderWikiLookup() {
+  const q = ($('#wiki-lookup-search')?.value || '').trim().toLowerCase();
+  const items = (state.currentNovel?.wiki || []).filter((w) => {
+    if (!q) return true;
+    const hay = `${w.name} ${(w.tags || []).join(' ')} ${w.status} ${w.description} ${w.category}`.toLowerCase();
+    return hay.includes(q);
+  });
+  const el = $('#wiki-lookup-list');
+  if (!items.length) {
+    el.innerHTML = `<div class="text-center theme-muted py-8">Không tìm thấy thẻ Wiki nào.</div>`;
+    return;
+  }
+  el.innerHTML = items
+    .map(
+      (w) => `
+    <div class="p-3 rounded-xl border space-y-1" style="border-color: var(--border); background: var(--bg);">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-bold text-sm">${escHtml(w.name)}</span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded border theme-muted" style="border-color: var(--border);">${escHtml(w.category)}</span>
+      </div>
+      ${w.status ? `<div class="text-[11px] font-medium" style="color: var(--accent);">${escHtml(w.status)}</div>` : ''}
+      ${w.description ? `<p class="text-[11px] leading-relaxed theme-muted">${escHtml(w.description)}</p>` : ''}
+    </div>`
+    )
+    .join('');
+}
+
+function updateScrollProgress() {
+  const doc = document.documentElement;
+  const max = doc.scrollHeight - window.innerHeight;
+  const pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+  $('#read-progress-bar').style.width = `${pct.toFixed(1)}%`;
+}
+
+function toggleFocusMode(force = null) {
+  state.focusMode = force !== null ? force : !state.focusMode;
+  document.body.classList.toggle('focus-mode', state.focusMode);
+}
+
+// ---------------- Event Bindings ----------------
+
+function initEvents() {
+  const isStatic = !!window.__NOVEL_BUNDLE__;
+  if (isStatic) {
+    $('#btn-export-static')?.classList.add('hidden');
+    $('#cloud-local-pane')?.classList.add('hidden');
+    $('#cloud-remote-pane')?.classList.remove('hidden');
+    if (getActiveGistId()) {
+      setCloudStatusPill(`☁️ Bản: ${window.__NOVEL_BUNDLE__.generated_at || 'Local'}`);
+    }
+  }
+
+  $('#btn-export-static')?.addEventListener('click', () => {
+    window.location.href = '/api/export-static';
+  });
+
+  $('#btn-open-cloud')?.addEventListener('click', async () => {
+    $('#modal-cloud-sync')?.classList.remove('hidden');
+    if (isStatic) {
+      $('#remote-gist-id-input').value = getActiveGistId();
+      $('#remote-sync-status')?.classList.add('hidden');
+    } else {
+      $('#cloud-sync-status')?.classList.add('hidden');
+      try {
+        const cfg = await apiGet('/api/sync-config');
+        $('#cloud-gist-id').value = cfg.gist_id || '';
+        $('#cloud-github-token').placeholder = cfg.has_token
+          ? '•••••••• (Đã lưu token — để trống nếu giữ nguyên)'
+          : 'ghp_...';
+      } catch {}
+    }
+  });
+  $('#btn-close-cloud')?.addEventListener('click', () => $('#modal-cloud-sync')?.classList.add('hidden'));
+  $('#btn-cloud-export-html')?.addEventListener('click', () => {
+    window.location.href = '/api/export-static';
+  });
+
+  $('#btn-push-gist')?.addEventListener('click', async () => {
+    const statusEl = $('#cloud-sync-status');
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = '⏳ Đang đẩy toàn bộ truyện lên GitHub Gist...';
+    try {
+      const resp = await fetch('/api/sync-gist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gist_id: $('#cloud-gist-id').value.trim(),
+          github_token: $('#cloud-github-token').value.trim() || null,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      $('#cloud-gist-id').value = data.gist_id;
+      $('#cloud-github-token').value = '';
+      $('#cloud-github-token').placeholder = '•••••••• (Đã lưu token)';
+      statusEl.innerHTML = `✅ Đã đồng bộ ${data.novel_count} truyện lúc ${escHtml(data.last_synced_at)}!<br/>Gist ID: <code>${escHtml(data.gist_id)}</code><br/>👉 Nếu đây là lần đầu, bấm <b>📦 Xuất index.html</b> rồi up lên Netlify 1 lần duy nhất.`;
+      setCloudStatusPill(`☁️ Cloud: ${data.last_synced_at}`);
+    } catch (err) {
+      statusEl.textContent = `❌ ${err.message}`;
+    }
+  });
+
+  $('#btn-remote-save-pull')?.addEventListener('click', async () => {
+    const gid = $('#remote-gist-id-input').value.trim();
+    const statusEl = $('#remote-sync-status');
+    statusEl.classList.remove('hidden');
+    if (!gid) {
+      statusEl.textContent = '❌ Vui lòng nhập Gist ID.';
+      return;
+    }
+    localStorage.setItem('nr_gist_id', gid);
+    statusEl.textContent = '⏳ Đang tải dữ liệu mới từ Gist...';
+    const ok = await pullFromRemoteGist(gid, false);
+    if (ok) {
+      await loadLibrary();
+      statusEl.textContent = '✅ Đã tải truyện mới nhất thành công!';
+    } else {
+      statusEl.textContent = '❌ Không tải được từ Gist ID này (kiểm tra lại ID hoặc mạng).';
+    }
+  });
+
+  $('#btn-lib-refresh').addEventListener('click', async () => {
+    if (isStatic && getActiveGistId()) {
+      await pullFromRemoteGist(getActiveGistId(), false);
+    }
+    await loadLibrary();
+  });
+  $('#btn-lib-theme').addEventListener('click', () => {
+    const order = ['dark', 'sepia', 'mint', 'light'];
+    const idx = order.indexOf(state.prefs.theme);
+    state.prefs.theme = order[(idx + 1) % order.length];
+    savePrefs();
+  });
+
+  $('#library-grid').addEventListener('click', (e) => {
+    const btn = e.target.closest('.btn-open-novel');
+    if (!btn) return;
+    openNovel(btn.dataset.novelId, Number(btn.dataset.chap) || null);
+  });
+
+  $('#btn-back-library').addEventListener('click', async () => {
+    toggleFocusMode(false);
+    $('#panel-settings').classList.add('hidden');
+    $('#view-reader').classList.add('hidden');
+    $('#view-library').classList.remove('hidden');
+    await loadLibrary();
+  });
+
+  $('#reader-chap-select').addEventListener('change', (e) => {
+    loadChapter(Number(e.target.value), 0);
+  });
+
+  $$('.btn-prev-chap').forEach((b) =>
+    b.addEventListener('click', () => {
+      const { prev } = getAdjacentChapters();
+      if (prev !== null) loadChapter(prev, 0);
+    })
+  );
+  $$('.btn-next-chap').forEach((b) =>
+    b.addEventListener('click', () => {
+      const { next } = getAdjacentChapters();
+      if (next !== null) loadChapter(next, 0);
+    })
+  );
+
+  $('#btn-refresh-chap').addEventListener('click', async () => {
+    if (!state.currentNovel || !state.currentChapter) return;
+    const curY = window.scrollY;
+    if (window.__NOVEL_BUNDLE__ && getActiveGistId()) {
+      await pullFromRemoteGist(getActiveGistId(), false);
+    }
+    await openNovel(state.currentNovel.meta.id, state.currentChapter.number);
+    window.scrollTo({ top: curY, behavior: 'instant' });
+  });
+
+  // Drawers
+  const openToc = () => {
+    renderTocList();
+    $('#drawer-toc').classList.remove('hidden');
+  };
+  $('#btn-open-toc').addEventListener('click', openToc);
+  $$('.btn-toc-inline').forEach((b) => b.addEventListener('click', openToc));
+  $('#toc-search').addEventListener('input', renderTocList);
+  $('#toc-list').addEventListener('click', (e) => {
+    const item = e.target.closest('.toc-item');
+    if (!item) return;
+    $('#drawer-toc').classList.add('hidden');
+    loadChapter(Number(item.dataset.chap), 0);
+  });
+
+  $('#btn-open-wiki').addEventListener('click', () => {
+    renderWikiLookup();
+    $('#drawer-wiki').classList.remove('hidden');
+  });
+  $('#wiki-lookup-search').addEventListener('input', renderWikiLookup);
+
+  $$('.drawer-backdrop, .drawer-close').forEach((el) => {
+    el.addEventListener('click', () => {
+      $('#drawer-toc').classList.add('hidden');
+      $('#drawer-wiki').classList.add('hidden');
+    });
+  });
+
+  // Settings
+  $('#btn-toggle-settings').addEventListener('click', () => $('#panel-settings').classList.toggle('hidden'));
+  $('#btn-close-settings').addEventListener('click', () => $('#panel-settings').classList.add('hidden'));
+
+  $$('.theme-pick').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.prefs.theme = b.dataset.theme;
+      savePrefs();
+    })
+  );
+  $('#opt-font').addEventListener('change', (e) => {
+    state.prefs.font = e.target.value;
+    savePrefs();
+  });
+  $('#btn-fs-dec').addEventListener('click', () => {
+    state.prefs.fontSize = Math.max(14, state.prefs.fontSize - 1);
+    savePrefs();
+  });
+  $('#btn-fs-inc').addEventListener('click', () => {
+    state.prefs.fontSize = Math.min(28, state.prefs.fontSize + 1);
+    savePrefs();
+  });
+  $('#opt-line-height').addEventListener('input', (e) => {
+    state.prefs.lineHeight = Number(e.target.value);
+    savePrefs();
+  });
+  $$('.width-pick').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.prefs.width = Number(b.dataset.width);
+      savePrefs();
+    })
+  );
+  $('#opt-indent').addEventListener('change', (e) => {
+    state.prefs.indent = e.target.checked;
+    savePrefs();
+  });
+
+  // Focus mode
+  $('#btn-focus-mode').addEventListener('click', () => toggleFocusMode());
+  $('#focus-exit-btn').addEventListener('click', () => toggleFocusMode(false));
+
+  // Scroll bookmarking & progress bar
+  window.addEventListener('scroll', () => {
+    updateScrollProgress();
+    if (!state.currentNovel || !state.currentChapter) return;
+    clearTimeout(state.scrollTimer);
+    state.scrollTimer = setTimeout(() => {
+      saveBookmark(state.currentNovel.meta.id, state.currentChapter.number, window.scrollY);
+    }, 250);
+  });
+
+  // Keyboard shortcuts in Reader View
+  document.addEventListener('keydown', (e) => {
+    if ($('#view-reader').classList.contains('hidden')) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+    if (e.key === 'Escape') {
+      $('#drawer-toc').classList.add('hidden');
+      $('#drawer-wiki').classList.add('hidden');
+      $('#panel-settings').classList.add('hidden');
+      if (state.focusMode) toggleFocusMode(false);
+    } else if (e.key === 'ArrowLeft') {
+      const { prev } = getAdjacentChapters();
+      if (prev !== null) loadChapter(prev, 0);
+    } else if (e.key === 'ArrowRight') {
+      const { next } = getAdjacentChapters();
+      if (next !== null) loadChapter(next, 0);
+    } else if (e.key.toLowerCase() === 'm') {
+      openToc();
+    } else if (e.key.toLowerCase() === 'f') {
+      toggleFocusMode();
+    }
+  });
+}
+
+initCachedBundleIfNewer();
+loadPrefs();
+initEvents();
+loadLibrary();
+
+if (window.__NOVEL_BUNDLE__ && getActiveGistId()) {
+  pullFromRemoteGist(getActiveGistId(), true).then((ok) => {
+    if (ok && $('#view-reader').classList.contains('hidden')) {
+      loadLibrary();
+    }
+  });
+}
+
+if (!window.__NOVEL_BUNDLE__) {
+  window.addEventListener('focus', async () => {
+    try {
+      if ($('#view-reader').classList.contains('hidden')) {
+        await loadLibrary();
+      } else if (state.currentNovel) {
+        const nid = state.currentNovel.meta.id;
+        const fresh = await apiGet(`/api/novels/${nid}`);
+        const oldLen = (state.currentNovel.chapters || []).length;
+        const newLen = (fresh.chapters || []).length;
+        if (newLen !== oldLen) {
+          state.currentNovel = fresh;
+          const select = $('#reader-chap-select');
+          const curVal = select.value;
+          select.innerHTML = (fresh.chapters || [])
+            .map((c) => `<option value="${c.number}">${escHtml(c.title || `Chương ${c.number}`)}</option>`)
+            .join('');
+          select.value = curVal;
+          updateNavButtons();
+          renderTocList();
+        }
+      }
+    } catch {}
+  });
+}
+
+  </script>
+</body>
+</html>
