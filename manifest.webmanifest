@@ -1,0 +1,25 @@
+{
+  "name": "NovelReader — Đọc & Nghe Truyện",
+  "short_name": "NovelReader",
+  "description": "Ứng dụng đọc truyện và nghe Audio TTS đồng bộ từ NovelForge.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f1218",
+  "theme_color": "#0f1218",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
